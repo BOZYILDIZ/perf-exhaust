@@ -374,6 +374,44 @@ model Appointment {
   // jamais automatique).
   realisation Project?
 
+  // Google Calendar (Agenda V2, 2026-09) — "PERFEXHAUST" (créé dans le panel,
+  // source de vérité métier) | "GOOGLE_EXTERNAL" (importé depuis un événement
+  // créé directement dans l'app Google Calendar — bloque le créneau, jamais
+  // enrichi automatiquement de fausses infos client, voir
+  // src/lib/google-calendar/event-mapping.ts). Modèle UNIQUE réutilisé plutôt
+  // qu'un second modèle séparé : le moteur de disponibilités
+  // (src/lib/agenda/availability.ts) ne connaît que des intervalles
+  // [startAt, endAt), peu importe leur origine — même principe déjà en place
+  // pour AgendaBlock (voir plus bas). Étendre Appointment évite de dupliquer
+  // cette logique d'union dans le moteur.
+  source String @default("PERFEXHAUST")
+
+  // Identifiant Google Calendar de l'événement correspondant — jamais résolu
+  // par titre (voir mission), unique pour interdire tout doublon. Null tant
+  // qu'aucune synchro n'a eu lieu (ex. Google Calendar non connecté).
+  googleCalendarEventId String? @unique
+
+  // Pertinent uniquement pour source="PERFEXHAUST" (un événement
+  // GOOGLE_EXTERNAL est par construction déjà synchronisé, son statut n'a pas
+  // de sens) : null tant que jamais tenté, "PENDING"|"SYNCED"|"ERROR" sinon.
+  // Une erreur ne bloque JAMAIS la création/modification du rendez-vous côté
+  // PERF'EXHAUST (voir src/lib/google-calendar/sync.ts) — l'admin peut
+  // relancer manuellement.
+  googleCalendarSyncStatus String?
+
+  // Reflète le champ `updated` de la ressource Google Event au dernier état
+  // connu — sert à la fois d'affichage admin ("dernière synchro le...") ET de
+  // comparaison anti-boucle : si le `updated` actuel renvoyé par Google est
+  // plus récent que cette valeur, un changement externe a eu lieu depuis
+  // notre dernière écriture/lecture (voir doc anti-boucle,
+  // src/lib/google-calendar/sync.ts).
+  googleCalendarUpdatedAt DateTime?
+
+  // Message d'erreur court du dernier essai de synchro en échec — jamais la
+  // réponse brute de l'API Google (même principe que
+  // vehicleReadyNotificationLastError ci-dessus).
+  googleCalendarLastError String?
+
   @@index([startAt])
   @@index([status])
 }
@@ -424,6 +462,42 @@ model AgendaSettings {
   bufferMinutes          Int @default(15) // marge entre deux véhicules
 
   updatedAt DateTime @updatedAt
+}
+
+// État de connexion Google Calendar (Agenda V2, 2026-09) — ligne unique
+// (singleton, comme AgendaSettings ci-dessus). Volontairement en BASE et non
+// en variable Vercel : contrairement à GOOGLE_CALENDAR_CLIENT_ID/SECRET
+// (secrets d'application statiques, propres à Vercel), le refresh token et
+// l'ID du calendrier changent à chaque connexion/déconnexion admin — les
+// stocker en base permet à "Connecter"/"Déconnecter" (voir /admin/settings)
+// de fonctionner instantanément, sans redéploiement. Protégé par le même
+// contrôle d'accès que le reste des données (DATABASE_URL) — jamais exposé
+// au frontend (voir src/lib/google-calendar/connection-repo.ts), jamais
+// loggé en clair.
+model GoogleCalendarConnection {
+  id String @id @default("singleton")
+
+  // Affichage uniquement (ex. "contact@perfexhaust.fr") — jamais utilisé pour une décision de sécurité.
+  connectedAccountEmail String?
+  // ID réel du calendrier Google dédié (ex. "xxxx@group.calendar.google.com") — jamais deviné/recherché par nom.
+  calendarId   String?
+  calendarName String? // ex. "PERF'EXHAUST — Atelier", affichage uniquement
+
+  // Jamais exposés au frontend, jamais dans les logs — voir connection-repo.ts.
+  refreshToken         String?
+  accessToken          String?
+  accessTokenExpiresAt DateTime?
+
+  // Curseur d'incrémental Google Calendar API (events.list syncToken) — un
+  // syncToken invalide/expiré (410 Gone côté Google) force une resynchronisation
+  // complète ponctuelle, jamais un plantage (voir src/lib/google-calendar/sync.ts).
+  syncToken String?
+
+  lastSyncedAt DateTime?
+  // Message d'erreur court (jamais la réponse brute Google) — dernière tentative de connexion/synchro en échec.
+  lastError    String?
+  connectedAt  DateTime?
+  updatedAt    DateTime  @updatedAt
 }
 
 // Fermetures exceptionnelles de l'atelier (jours fériés, congés, formation,

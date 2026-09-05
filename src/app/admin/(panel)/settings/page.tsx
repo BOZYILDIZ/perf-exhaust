@@ -3,6 +3,7 @@ import { getSiteSettings } from "@/lib/settings-repo";
 import { getAgendaSettings, listWorkshopClosures } from "@/lib/agenda/settings";
 import SettingsForm from "@/components/admin/SettingsForm";
 import AgendaSettingsForm from "@/components/admin/AgendaSettingsForm";
+import GoogleCalendarSettings from "@/components/admin/GoogleCalendarSettings";
 import PushNotificationSettings from "@/components/admin/PushNotificationSettings";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,10 @@ export default async function AdminSettingsPage() {
             utilisés par le moteur de disponibilités de l&apos;agenda (<code className="text-brand-400">/admin/agenda</code>).
           </p>
           <AgendaSettingsForm initial={agendaSettings} initialClosures={closures} />
+
+          <div className="mt-16">
+            <GoogleCalendarSettings />
+          </div>
 
           <h2 className="text-2xl font-black text-white mt-16 mb-2" style={{ fontFamily: "var(--font-oswald), sans-serif" }}>
             Notifications
