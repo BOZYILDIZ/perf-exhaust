@@ -23,9 +23,21 @@ export function getGoogleCalendarClientCredentials(): { clientId: string; client
   return { clientId, clientSecret }
 }
 
-/** URL de redirection OAuth — DOIT correspondre exactement à celle enregistrée dans Google Cloud Console. */
+/**
+ * URL de redirection OAuth — DOIT correspondre exactement à une URI
+ * enregistrée dans Google Cloud Console. Résolue par environnement Vercel
+ * (jamais codée en dur sur un seul domaine) :
+ *  - Production : toujours "https://perfexhaust.fr" (domaine stable, jamais VERCEL_URL — qui pointerait vers l'URL de déploiement interne, pas le domaine public).
+ *  - Preview/Development : `https://${VERCEL_URL}` (URL unique du déploiement Preview, fournie automatiquement par Vercel — voir
+ *    https://vercel.com/docs/environment-variables/system-environment-variables). Chaque Preview a donc SA PROPRE URI de
+ *    redirection à ajouter manuellement dans Google Cloud Console — jamais d'ajout automatique, jamais de wildcard.
+ *  - Repli local (VERCEL_URL absente, ex. `next dev`) : localhost — ne fonctionnera que si cette URI est elle aussi
+ *    enregistrée dans Google Cloud Console, ce qui n'est pas fait par défaut.
+ */
 export function getGoogleCalendarRedirectUri(): string {
-  return 'https://perfexhaust.fr/api/admin/google-calendar/oauth/callback'
+  if (process.env.VERCEL_ENV === 'production') return 'https://perfexhaust.fr/api/admin/google-calendar/oauth/callback'
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}/api/admin/google-calendar/oauth/callback`
+  return 'http://localhost:3000/api/admin/google-calendar/oauth/callback'
 }
 
 /**
