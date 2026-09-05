@@ -245,22 +245,27 @@ async function findExistingPennylaneCustomerForManualAppointment(
   return null
 }
 
+/**
+ * Contrat allégé (Agenda V2, 2026-09) — seul `vehicle` est réellement requis
+ * (« l'information principale d'un RDV atelier doit être le véhicule, pas
+ * obligatoirement le nom complet du client »). Tout le reste est facultatif
+ * et jamais rempli avec une fausse valeur si l'admin ne le renseigne pas —
+ * voir QuickAppointmentModal.tsx.
+ */
 export interface CreateManualAppointmentInput {
-  prenom: string
-  nom: string
-  telephone: string
+  /** Marque/modèle ou libellé libre — ex. "BMW 330d", "RS3", "Golf GTI". */
+  vehicle: string
+  /** Nom ou simple repère client (ex. juste un prénom) — jamais découpé prénom/nom, jamais obligatoire. */
+  customerName?: string | null
+  telephone?: string | null
   email?: string | null
-  address?: string | null
-  marque: string
-  modele: string
-  annee: string
-  motorisation?: string | null
   licensePlate?: string | null
-  rearDiffuser?: string | null
-  vehicleNotes?: string
+  /** Motif/prestation CLIENT-FACING (ex. "Ligne inox") — alimente le titre Google Calendar, voir prestation sur Appointment. */
+  prestation?: string | null
+  /** Notes STRICTEMENT internes atelier — jamais envoyées à Google Calendar ni au client. */
+  notes?: string
   startAt: Date
   durationMinutes: number
-  notes?: string
 }
 
 export interface CreatedManualAppointment {
@@ -289,26 +294,25 @@ export async function createManualAppointment(input: CreateManualAppointmentInpu
   if (!stillFree) throw new AppointmentConflictError()
 
   const { token, hash } = generateCancellationToken()
-  const vehicle = `${input.marque} ${input.modele} (${input.annee})`
+  const vehicle = input.vehicle.trim()
   const email = input.email?.trim() || null
+  const telephone = input.telephone?.trim() || ''
+  const customerName = input.customerName?.trim() || ''
 
   let pennylane: { id: number; type: 'individual' | 'company' } | null = null
-  if (isPennylaneV2Configured()) {
-    pennylane = await findExistingPennylaneCustomerForManualAppointment(email, input.telephone)
+  if (isPennylaneV2Configured() && (email || telephone)) {
+    pennylane = await findExistingPennylaneCustomerForManualAppointment(email, telephone)
   }
 
   const created = await db.appointment.create({
     data: {
       quoteRequestId: null,
-      customerName: `${input.prenom} ${input.nom}`,
+      customerName,
       customerEmail: email,
-      customerPhone: input.telephone,
-      customerAddress: input.address?.trim() || null,
+      customerPhone: telephone,
       vehicle,
-      motorisation: input.motorisation?.trim() || null,
       licensePlate: input.licensePlate?.trim() || null,
-      rearDiffuser: input.rearDiffuser ?? null,
-      vehicleNotes: input.vehicleNotes ?? '',
+      prestation: input.prestation?.trim() || '',
       startAt: input.startAt,
       endAt,
       durationMinutes: input.durationMinutes,
@@ -324,9 +328,12 @@ export async function createManualAppointment(input: CreateManualAppointmentInpu
   let emailSent = false
   if (email) {
     try {
+      // Repli générique si aucun nom n'a été renseigné (RDV du type "RS3 —
+      // échappement" sans client identifié) — jamais "Bonjour ," littéral.
+      const firstName = customerName.split(' ')[0] || 'client'
       await sendAppointmentConfirmationEmail({
         customerEmail: email,
-        customerFirstName: input.prenom,
+        customerFirstName: firstName,
         vehicle,
         startAt: created.startAt,
         endAt: created.endAt,

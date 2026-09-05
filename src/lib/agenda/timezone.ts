@@ -43,6 +43,19 @@ export function parisDateString(utcInstant: Date): string {
   return dtf.format(utcInstant) // en-CA => "AAAA-MM-JJ"
 }
 
+/**
+ * Heure murale Paris au format strict "HH:MM" (24h, toujours 2 chiffres) —
+ * calcul par parties Intl (pas de formatage localisé fr-FR dont la ponctuation
+ * exacte peut varier selon l'environnement ICU) : nécessaire pour préremplir
+ * un <input type="time">, qui exige ce format exact.
+ */
+export function parisTimeHHMM(utcInstant: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: PARIS_TZ, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(utcInstant)
+  const hour = (Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24).toString().padStart(2, '0')
+  const minute = (parts.find((p) => p.type === 'minute')?.value ?? '00').padStart(2, '0')
+  return `${hour}:${minute}`
+}
+
 const WEEKDAY_FROM_INTL: Record<string, import('./types').WeekdayKey> = {
   Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat', Sun: 'sun',
 }

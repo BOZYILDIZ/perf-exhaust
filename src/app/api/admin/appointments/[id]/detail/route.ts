@@ -54,6 +54,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         durationMinutes: appointment.durationMinutes,
         status: appointment.status,
         notes: appointment.notes,
+        prestation: appointment.prestation,
+        source: appointment.source,
         cancelledBy: appointment.cancelledBy,
         cancellationReason: appointment.cancellationReason,
         motorisation: appointment.quoteRequest?.motorisation ?? appointment.motorisation,

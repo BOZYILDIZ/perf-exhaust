@@ -15,7 +15,7 @@ export interface AppointmentForGoogleEvent {
   customerName: string
   customerPhone: string
   licensePlate: string | null
-  notes: string
+  prestation: string
   startAt: Date
   endAt: Date
 }
@@ -28,14 +28,19 @@ export interface GoogleEventPayload {
 }
 
 /** "BMW M240i — Ligne inox" si un motif est renseigné, sinon juste le véhicule, sinon repli générique. */
-export function buildGoogleEventTitle(appointment: Pick<AppointmentForGoogleEvent, 'vehicle' | 'notes'>): string {
+export function buildGoogleEventTitle(appointment: Pick<AppointmentForGoogleEvent, 'vehicle' | 'prestation'>): string {
   const vehicle = appointment.vehicle.trim()
-  const motif = appointment.notes.trim()
+  const motif = appointment.prestation.trim()
   if (!vehicle) return 'RDV PERF\'EXHAUST'
   return motif ? `${vehicle} — ${motif}` : vehicle
 }
 
-/** Prénom uniquement (jamais le nom complet), téléphone, immatriculation, prestation, référence interne — jamais l'email ni l'adresse. */
+/**
+ * Prénom uniquement (jamais le nom complet), téléphone, immatriculation,
+ * prestation, référence interne — jamais l'email ni l'adresse, et surtout
+ * jamais `Appointment.notes` (strictement interne atelier) : seul
+ * `prestation` (client-facing par construction) alimente cette description.
+ */
 export function buildGoogleEventDescription(appointment: AppointmentForGoogleEvent): string {
   const firstName = appointment.customerName.split(' ')[0] || appointment.customerName
   const lines = [
@@ -43,7 +48,7 @@ export function buildGoogleEventDescription(appointment: AppointmentForGoogleEve
     firstName ? `Client : ${firstName}` : null,
     appointment.customerPhone ? `Téléphone : ${appointment.customerPhone}` : null,
     appointment.licensePlate ? `Immatriculation : ${appointment.licensePlate}` : null,
-    appointment.notes.trim() ? `Prestation : ${appointment.notes.trim()}` : null,
+    appointment.prestation.trim() ? `Prestation : ${appointment.prestation.trim()}` : null,
     `Référence interne : ${appointment.id}`,
   ].filter((line): line is string => Boolean(line))
   return lines.join('\n')

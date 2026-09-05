@@ -34,7 +34,7 @@ const BASE: AppointmentForGoogleEvent = {
   customerName: 'Jean Dupont',
   customerPhone: '0612345678',
   licensePlate: 'AA-123-AA',
-  notes: 'Ligne inox',
+  prestation: 'Ligne inox',
   startAt: new Date('2026-09-10T09:00:00.000Z'),
   endAt: new Date('2026-09-10T11:00:00.000Z'),
 }
@@ -42,8 +42,8 @@ const BASE: AppointmentForGoogleEvent = {
 // ===== buildGoogleEventTitle =====
 
 check('véhicule + motif → "Véhicule — Motif"', buildGoogleEventTitle(BASE) === 'BMW M240i — Ligne inox')
-check('véhicule sans motif → juste le véhicule', buildGoogleEventTitle({ ...BASE, notes: '' }) === 'BMW M240i')
-check('véhicule vide → repli générique "RDV PERF\'EXHAUST"', buildGoogleEventTitle({ ...BASE, vehicle: '  ', notes: '' }) === 'RDV PERF\'EXHAUST')
+check('véhicule sans motif → juste le véhicule', buildGoogleEventTitle({ ...BASE, prestation: '' }) === 'BMW M240i')
+check('véhicule vide → repli générique "RDV PERF\'EXHAUST"', buildGoogleEventTitle({ ...BASE, vehicle: '  ', prestation: '' }) === 'RDV PERF\'EXHAUST')
 
 // ===== buildGoogleEventDescription =====
 

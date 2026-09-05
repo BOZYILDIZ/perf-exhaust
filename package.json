@@ -22,6 +22,7 @@
     "test:workshop-photos": "tsx src/lib/agenda/workshop-photos.test.ts",
     "test:realisation-draft": "tsx src/lib/agenda/realisation-draft.test.ts",
     "test:google-calendar-mapping": "tsx src/lib/google-calendar/event-mapping.test.ts",
+    "test:agenda-timezone": "tsx src/lib/agenda/timezone.test.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

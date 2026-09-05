@@ -31,6 +31,10 @@ interface DetailAppointment {
   durationMinutes: number;
   status: string;
   notes: string;
+  /** Motif/prestation client-facing (Agenda V2) — alimente aussi le titre de l'événement Google Calendar, voir event-mapping.ts. */
+  prestation: string;
+  /** "PERFEXHAUST" | "GOOGLE_EXTERNAL" — un événement importé depuis Google Calendar n'a jamais de fausse info client. */
+  source: string;
   cancelledBy: string | null;
   cancellationReason: string | null;
   motorisation: string | null;
@@ -283,6 +287,14 @@ export default function AppointmentDetailPanel({ appointmentId, onClose, onChang
               </div>
               {data.appointment.vehicleNotes && (
                 <div className="pl-5 text-gray-500 text-xs">Notes véhicule : {data.appointment.vehicleNotes}</div>
+              )}
+              {data.appointment.prestation && (
+                <div className="pl-5 text-gray-500 text-xs">Motif / prestation : {data.appointment.prestation}</div>
+              )}
+              {data.appointment.source === "GOOGLE_EXTERNAL" && (
+                <div className="pl-5 text-blue-400 text-xs flex items-center gap-1">
+                  <Calendar size={11} className="flex-shrink-0" /> Importé depuis Google Calendar — aucune information client garantie.
+                </div>
               )}
             </div>
 

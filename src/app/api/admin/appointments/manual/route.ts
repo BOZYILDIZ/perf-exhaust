@@ -3,7 +3,6 @@ import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { isDbConfigured } from "@/lib/db";
 import { createManualAppointment, AppointmentConflictError } from "@/lib/agenda/appointments";
-import { REAR_DIFFUSER_VALUES } from "@/lib/quote-request-options";
 
 function guardOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");
@@ -15,30 +14,30 @@ function guardOrigin(req: NextRequest): boolean {
   }
 }
 
+/**
+ * Contrat allégé (Agenda V2, 2026-09) — seul `vehicle` est requis. Voir
+ * CreateManualAppointmentInput (src/lib/agenda/appointments.ts) pour le
+ * raisonnement complet : "l'information principale d'un RDV atelier doit
+ * être le véhicule, pas obligatoirement le nom complet du client".
+ */
 const createSchema = z.object({
-  prenom: z.string().min(2, "Prénom requis"),
-  nom: z.string().min(2, "Nom requis"),
-  telephone: z.string().regex(/^[+0-9 .()-]{10,20}$/, "Téléphone invalide"),
+  vehicle: z.string().min(1, "Véhicule requis").max(200),
+  customerName: z.string().max(200).optional(),
+  telephone: z.string().regex(/^[+0-9 .()-]{10,20}$/, "Téléphone invalide").optional().or(z.literal("")),
   email: z.string().email("Email invalide").optional().or(z.literal("")),
-  address: z.string().max(300).optional(),
-  marque: z.string().min(2, "Marque requise"),
-  modele: z.string().min(1, "Modèle requis"),
-  annee: z.string().regex(/^(19|20)\d{2}$/, "Année invalide"),
-  motorisation: z.string().max(200).optional(),
   licensePlate: z.string().max(20).optional(),
-  rearDiffuser: z.enum(REAR_DIFFUSER_VALUES).optional(),
-  vehicleNotes: z.string().max(2000).optional(),
+  prestation: z.string().max(500).optional(),
+  notes: z.string().max(2000).optional(),
   startAt: z.string().datetime(),
   durationMinutes: z.number().int().positive().max(24 * 60),
-  notes: z.string().max(2000).optional(),
 });
 
 /**
- * Création manuelle d'un rendez-vous depuis /admin/agenda — client passé au
+ * Création rapide d'un rendez-vous depuis /admin/agenda — client passé au
  * comptoir ou par téléphone, sans demande de devis (voir
  * createManualAppointment). Réutilise le même moteur de disponibilité que
- * la création depuis une demande ; ne bloque jamais sur un échec Pennylane
- * ou l'absence d'email.
+ * la création depuis une demande ; ne bloque jamais sur un échec Pennylane,
+ * l'absence d'email, de téléphone ou de nom client.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -58,21 +57,15 @@ export async function POST(req: NextRequest) {
     }
 
     const created = await createManualAppointment({
-      prenom: parsed.data.prenom,
-      nom: parsed.data.nom,
-      telephone: parsed.data.telephone,
+      vehicle: parsed.data.vehicle,
+      customerName: parsed.data.customerName || null,
+      telephone: parsed.data.telephone || null,
       email: parsed.data.email || null,
-      address: parsed.data.address || null,
-      marque: parsed.data.marque,
-      modele: parsed.data.modele,
-      annee: parsed.data.annee,
-      motorisation: parsed.data.motorisation || null,
       licensePlate: parsed.data.licensePlate || null,
-      rearDiffuser: parsed.data.rearDiffuser || null,
-      vehicleNotes: parsed.data.vehicleNotes,
+      prestation: parsed.data.prestation || null,
+      notes: parsed.data.notes,
       startAt,
       durationMinutes: parsed.data.durationMinutes,
-      notes: parsed.data.notes,
     });
 
     return NextResponse.json({

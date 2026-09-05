@@ -248,6 +248,13 @@ model Appointment {
   rearDiffuser    String?
   vehicleNotes    String  @default("")
 
+  // Motif/prestation (Agenda V2, 2026-09) — client-facing ("Ligne inox",
+  // "Révision échappement"...), distinct de `notes` ci-dessous (atelier,
+  // strictement interne). Sert de source pour le titre/la description de
+  // l'événement Google Calendar (voir src/lib/google-calendar/event-mapping.ts)
+  // — jamais `notes`, qui ne doit JAMAIS fuiter dans un calendrier externe.
+  prestation String @default("")
+
   // Résolution Pennylane optionnelle pour un RDV manuel (recherche par
   // email/téléphone, jamais de création, jamais bloquant — voir
   // findExistingPennylaneCustomerForManualAppointment). Toujours null pour
@@ -266,6 +273,9 @@ model Appointment {
   // Statuts propres au rendez-vous (réservation), jamais mélangés avec
   // QuoteRequest.status ni avec workshopStatus ci-dessous (progression physique).
   status String @default("PENDING")
+  // Notes strictement internes atelier (jamais client-facing, jamais envoyées
+  // à Google Calendar) — voir `prestation` plus bas pour le motif/prestation
+  // client-facing, seul champ utilisé dans l'événement Google.
   notes  String @default("")
 
   // Progression physique atelier (2026-08-10) — null tant que le véhicule

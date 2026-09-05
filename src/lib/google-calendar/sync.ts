@@ -35,7 +35,7 @@ interface AppointmentForSync {
   customerName: string
   customerPhone: string
   licensePlate: string | null
-  notes: string
+  prestation: string
   startAt: Date
   endAt: Date
   googleCalendarEventId: string | null
@@ -53,7 +53,7 @@ export async function syncAppointmentToGoogle(appointmentId: string): Promise<vo
     where: { id: appointmentId },
     select: {
       id: true, source: true, vehicle: true, customerName: true, customerPhone: true,
-      licensePlate: true, notes: true, startAt: true, endAt: true, googleCalendarEventId: true,
+      licensePlate: true, prestation: true, startAt: true, endAt: true, googleCalendarEventId: true,
     },
   })
   if (!appointment) return
