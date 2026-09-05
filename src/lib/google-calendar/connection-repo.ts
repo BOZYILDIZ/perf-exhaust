@@ -1,5 +1,6 @@
 import 'server-only'
 import { getDb } from '@/lib/db'
+import { encryptToken, decryptToken } from './token-crypto'
 
 const CONNECTION_ID = 'singleton'
 
@@ -16,7 +17,12 @@ export interface GoogleCalendarConnectionState {
   connectedAt: Date | null
 }
 
-/** Lecture complète (usage serveur uniquement — inclut les tokens) — ne jamais renvoyer tel quel au frontend. */
+/**
+ * Lecture complète (usage serveur uniquement — inclut les tokens
+ * DÉCHIFFRÉS) — ne jamais renvoyer tel quel au frontend. `refreshToken`/
+ * `accessToken` sont stockés chiffrés en base (voir token-crypto.ts) ;
+ * cette fonction est le seul point de déchiffrement de toute l'intégration.
+ */
 export async function getGoogleCalendarConnection(): Promise<GoogleCalendarConnectionState | null> {
   const row = await getDb().googleCalendarConnection.findUnique({ where: { id: CONNECTION_ID } })
   if (!row) return null
@@ -24,8 +30,8 @@ export async function getGoogleCalendarConnection(): Promise<GoogleCalendarConne
     connectedAccountEmail: row.connectedAccountEmail,
     calendarId: row.calendarId,
     calendarName: row.calendarName,
-    refreshToken: row.refreshToken,
-    accessToken: row.accessToken,
+    refreshToken: row.refreshToken ? decryptToken(row.refreshToken) : null,
+    accessToken: row.accessToken ? decryptToken(row.accessToken) : null,
     accessTokenExpiresAt: row.accessTokenExpiresAt,
     syncToken: row.syncToken,
     lastSyncedAt: row.lastSyncedAt,
@@ -40,28 +46,30 @@ export async function isGoogleCalendarConnected(): Promise<boolean> {
   return Boolean(row?.refreshToken)
 }
 
-/** Appelée une fois par le callback OAuth après échange réussi du code — écrase toute connexion précédente. */
+/** Appelée une fois par le callback OAuth après échange réussi du code — écrase toute connexion précédente. Chiffre les deux tokens avant écriture (voir token-crypto.ts). */
 export async function saveGoogleCalendarTokens(input: {
   connectedAccountEmail: string
   refreshToken: string
   accessToken: string
   accessTokenExpiresAt: Date
 }): Promise<void> {
+  const refreshToken = encryptToken(input.refreshToken)
+  const accessToken = encryptToken(input.accessToken)
   await getDb().googleCalendarConnection.upsert({
     where: { id: CONNECTION_ID },
     create: {
       id: CONNECTION_ID,
       connectedAccountEmail: input.connectedAccountEmail,
-      refreshToken: input.refreshToken,
-      accessToken: input.accessToken,
+      refreshToken,
+      accessToken,
       accessTokenExpiresAt: input.accessTokenExpiresAt,
       connectedAt: new Date(),
       lastError: null,
     },
     update: {
       connectedAccountEmail: input.connectedAccountEmail,
-      refreshToken: input.refreshToken,
-      accessToken: input.accessToken,
+      refreshToken,
+      accessToken,
       accessTokenExpiresAt: input.accessTokenExpiresAt,
       connectedAt: new Date(),
       lastError: null,
@@ -69,11 +77,11 @@ export async function saveGoogleCalendarTokens(input: {
   })
 }
 
-/** Rafraîchit uniquement l'access token en cache (après un refresh via oauth.ts) — ne touche jamais au refresh token. */
+/** Rafraîchit uniquement l'access token en cache (après un refresh via oauth.ts) — ne touche jamais au refresh token. Chiffré avant écriture. */
 export async function saveGoogleCalendarAccessToken(accessToken: string, expiresAt: Date): Promise<void> {
   await getDb().googleCalendarConnection.update({
     where: { id: CONNECTION_ID },
-    data: { accessToken, accessTokenExpiresAt: expiresAt },
+    data: { accessToken: encryptToken(accessToken), accessTokenExpiresAt: expiresAt },
   })
 }
 
