@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Search, ChevronLeft, ChevronRight, CalendarDays, Printer, Download, Plus, X, AlertCircle, UserPlus, CalendarOff, Car, Clock,
 } from "lucide-react";
 import type { AgendaView } from "@/lib/agenda/calendar-range";
 import { pixelsToMinutes, snapMinutes, applyMinutesDelta, columnIndexAtX, clampDuration } from "@/lib/agenda/drag-math";
+import { parisWallTimeToUtc } from "@/lib/agenda/timezone";
 import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_HEX, AGENDA_BLOCK_HEX } from "./AppointmentSection";
 import AppointmentDetailPanel from "./AppointmentDetailPanel";
 import CreateBlockModal, { type BlockCategoryOption } from "./CreateBlockModal";
-import CreateManualAppointmentModal from "./CreateManualAppointmentModal";
+import QuickAppointmentModal from "./QuickAppointmentModal";
 import type { DurationOption } from "./ScheduleAppointmentModal";
 
 export interface AgendaAppointment {
@@ -18,6 +19,9 @@ export interface AgendaAppointment {
   quoteRequestId: string | null;
   customerName: string;
   vehicle: string;
+  licensePlate: string | null;
+  /** "PERFEXHAUST" | "GOOGLE_EXTERNAL" — voir Appointment.source. Un événement externe est stylé distinctement (jamais confondu avec un RDV métier). */
+  source: string;
   startAt: string;
   endAt: string;
   status: string;
@@ -102,13 +106,31 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
   const [detailId, setDetailId] = useState<string | null>(null);
   const [createBlockOpen, setCreateBlockOpen] = useState(false);
   const [createAppointmentOpen, setCreateAppointmentOpen] = useState(false);
+  /** Préremplissage date/heure quand le formulaire est ouvert depuis un clic/tap sur un créneau vide (voir handleSlotClick) — null = ouvert via le bouton "Nouveau rendez-vous", pas de préremplissage. */
+  const [quickCreateStartAt, setQuickCreateStartAt] = useState<Date | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [now, setNow] = useState<Date | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const columnRefs = useRef<HTMLDivElement[]>([]);
 
+  // Ligne "maintenant" — recalculée chaque minute, jamais rendue au premier
+  // rendu serveur (évite un mismatch d'hydratation, l'heure exacte du client
+  // n'a pas de sens côté serveur).
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const id = setInterval(tick, 60_000);
+    (async () => tick())();
+    return () => clearInterval(id);
+  }, []);
+
   const refresh = () => setRefreshKey((k) => k + 1);
+
+  const openQuickCreate = (startAt: Date | null) => {
+    setQuickCreateStartAt(startAt);
+    setCreateAppointmentOpen(true);
+  };
 
   const toggleFilter = (key: string) => {
     setActiveFilters((prev) => {
@@ -250,6 +272,23 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
     window.addEventListener("pointerup", onPointerUpWindow);
   };
 
+  /**
+   * Clic/tap sur un créneau VIDE de la grille → ouvre le formulaire rapide
+   * préempli avec la date/heure exactes cliquées (mission : "je clique sur
+   * Mardi 14:00, le formulaire s'ouvre avec Mardi/14:00 déjà remplis"). Ne se
+   * déclenche jamais sur un RDV/bloc existant : ces éléments appellent déjà
+   * `e.stopPropagation()` sur leur propre clic/pointerdown.
+   */
+  const handleSlotClick = (e: React.MouseEvent<HTMLDivElement>, day: string) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const offsetY = e.clientY - rect.top;
+    const minutesFromStart = Math.max(0, snapMinutes(pixelsToMinutes(offsetY, HOUR_HEIGHT)));
+    const totalMinutes = gridHourBounds.startHour * 60 + minutesFromStart;
+    const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, "0");
+    const mm = String(totalMinutes % 60).padStart(2, "0");
+    openQuickCreate(parisWallTimeToUtc(day, `${hh}:${mm}`));
+  };
+
   const exportUrl = `/api/admin/appointments/export-ics?date=${dateStr}&view=${view}`;
 
   return (
@@ -297,7 +336,7 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setCreateAppointmentOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, #1266ea, #0d54c8)" }}>
+          <button type="button" onClick={() => openQuickCreate(null)} className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, #1266ea, #0d54c8)" }}>
             <UserPlus size={13} /> Nouveau rendez-vous
           </button>
           <button type="button" onClick={() => setCreateBlockOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white" style={{ background: "linear-gradient(135deg, #7c3aed, #6d28d9)" }}>
@@ -323,31 +362,39 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
 
       {view === "month" ? (
         <MonthGrid appointmentsByDay={appointmentsByDay} blocksByDay={blocksByDay} closedDayLabels={closedDayLabels} onOpenAppointment={setDetailId} />
-      ) : filteredAppointments.length === 0 && filteredBlocks.length === 0 && !closedDayLabels[dateStr] ? (
+      ) : view !== "day" && filteredAppointments.length === 0 && filteredBlocks.length === 0 && !closedDayLabels[dateStr] ? (
         <div className="flex flex-col items-center justify-center py-16 text-gray-600 print:hidden">
           <CalendarDays size={32} className="mb-3 opacity-50" />
           <p className="text-sm">Aucun rendez-vous ni bloc sur cette période.</p>
         </div>
       ) : (
         <>
-          {/* Vue jour, mobile uniquement : liste chronologique compacte plutôt que la grille horaire (trop large sous 640px) */}
+          {/* Vue jour, mobile uniquement : vraie timeline verticale tactile (pas une simple liste) — le téléphone n'a pas besoin de 7 colonnes minuscules, mais garde le repère horaire et le tap-to-create. Toujours rendue, même sans RDV (pour pouvoir créer le premier RDV du jour). */}
           {view === "day" && (
             <div className="md:hidden">
-              <AgendaMobileDayList
+              <AgendaMobileDayTimeline
                 appointments={appointmentsByDay.get(dateStr) ?? []}
                 blocks={blocksByDay.get(dateStr) ?? []}
                 closedLabel={closedDayLabels[dateStr]}
+                hours={hours}
+                gridHourBounds={gridHourBounds}
+                dateStr={dateStr}
+                now={now}
                 onOpenAppointment={setDetailId}
+                onCreateAt={openQuickCreate}
               />
             </div>
           )}
           <div className={`border overflow-x-auto ${view === "day" ? "hidden md:block" : ""}`} style={{ borderColor: "#1e1e1e" }} ref={gridRef}>
           <div className="flex min-w-[640px]">
-            {/* Colonne des heures */}
-            <div className="w-14 flex-shrink-0 border-r" style={{ borderColor: "#1e1e1e" }}>
+            {/* Colonne des heures — pleine heure en évidence, demi-heure discrète (repère visuel supplémentaire, jamais de RDV n'y démarre forcément). */}
+            <div className="w-16 flex-shrink-0 border-r" style={{ borderColor: "#1e1e1e" }}>
               <div className="h-8" />
               {hours.map((h) => (
-                <div key={h} style={{ height: HOUR_HEIGHT }} className="text-gray-600 text-[10px] pr-2 text-right -mt-1.5">{hourLabel(h)}</div>
+                <div key={h} style={{ height: HOUR_HEIGHT }} className="relative">
+                  <span className="absolute -top-2 right-2 text-gray-400 text-xs font-bold tabular-nums">{hourLabel(h)}</span>
+                  <span className="absolute text-gray-700 text-[10px] tabular-nums right-2" style={{ top: HOUR_HEIGHT / 2 - 7 }}>{hourLabel(h).slice(0, 2)}:30</span>
+                </div>
               ))}
             </div>
             {/* Colonnes jour(s) */}
@@ -355,6 +402,8 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
               const dayAppts = appointmentsByDay.get(day) ?? [];
               const dayBlocks = blocksByDay.get(day) ?? [];
               const closedLabel = closedDayLabels[day];
+              const isToday = now !== null && day === dateKeyOf(now.toISOString());
+              const nowTop = isToday && now ? (minutesFromGridStart(now.toISOString(), gridHourBounds.startHour) / 60) * HOUR_HEIGHT : null;
               return (
                 <div
                   key={day}
@@ -370,10 +419,23 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
                       <CalendarOff size={11} /> <span className="truncate">Fermé — {closedLabel}</span>
                     </div>
                   )}
-                  <div className="relative" style={{ height: gridHeight }}>
+                  <div
+                    className="relative"
+                    style={{ height: gridHeight }}
+                    onClick={(e) => handleSlotClick(e, day)}
+                  >
                     {hours.map((h, i) => (
-                      <div key={h} className="absolute left-0 right-0 border-t" style={{ top: i * HOUR_HEIGHT, borderColor: "#161616" }} />
+                      <div key={h}>
+                        <div className="absolute left-0 right-0 border-t" style={{ top: i * HOUR_HEIGHT, borderColor: "#232323" }} />
+                        <div className="absolute left-0 right-0 border-t border-dashed" style={{ top: i * HOUR_HEIGHT + HOUR_HEIGHT / 2, borderColor: "#161616" }} />
+                      </div>
                     ))}
+                    {nowTop !== null && (
+                      <div className="absolute left-0 right-0 z-10 pointer-events-none flex items-center" style={{ top: nowTop }}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-500 -ml-0.5 flex-shrink-0" />
+                        <div className="flex-1 border-t border-red-500" />
+                      </div>
+                    )}
                     {dayBlocks.map((b) => {
                       const top = Math.max(0, minutesFromGridStart(b.startAt, gridHourBounds.startHour) / 60) * HOUR_HEIGHT;
                       const durMin = (new Date(b.endAt).getTime() - new Date(b.startAt).getTime()) / 60000;
@@ -383,6 +445,7 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
                         <div
                           key={b.id}
                           onPointerDown={(e) => startDrag(e, "block", b.id, b.startAt, durMin, dayIdx, "move")}
+                          onClick={(e) => e.stopPropagation()}
                           className="absolute left-0.5 right-0.5 px-1.5 py-0.5 overflow-hidden cursor-grab active:cursor-grabbing select-none"
                           style={{
                             top: isDragging && drag.mode === "move" ? top + (drag.currentDeltaMinutes / 60) * HOUR_HEIGHT : top,
@@ -403,25 +466,32 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
                     {dayAppts.map((a) => {
                       const top = Math.max(0, minutesFromGridStart(a.startAt, gridHourBounds.startHour) / 60) * HOUR_HEIGHT;
                       const durMin = (new Date(a.endAt).getTime() - new Date(a.startAt).getTime()) / 60000;
-                      const height = Math.max(24, (durMin / 60) * HOUR_HEIGHT);
+                      const height = Math.max(28, (durMin / 60) * HOUR_HEIGHT);
+                      const isExternal = a.source === "GOOGLE_EXTERNAL";
                       const colors = APPOINTMENT_STATUS_HEX[a.status] ?? APPOINTMENT_STATUS_HEX.PENDING;
                       const isDragging = drag?.kind === "appointment" && drag.id === a.id;
-                      const canResize = a.status === "PENDING" || a.status === "CONFIRMED";
+                      const canResize = (a.status === "PENDING" || a.status === "CONFIRMED") && !isExternal;
                       return (
                         <div
                           key={a.id}
-                          onClick={() => setDetailId(a.id)}
+                          onClick={(e) => { e.stopPropagation(); setDetailId(a.id); }}
                           className="absolute left-0.5 right-0.5 px-1.5 py-0.5 overflow-hidden select-none cursor-pointer"
                           style={{
                             top,
-                            height: isDragging && drag.mode === "resize" ? Math.max(24, height + (drag.currentDeltaMinutes / 60) * HOUR_HEIGHT) : height,
-                            background: colors.bg, border: `1px solid ${colors.border}`, color: colors.text,
-                            opacity: isDragging ? 0.85 : 1, zIndex: isDragging ? 20 : 2,
+                            height: isDragging && drag.mode === "resize" ? Math.max(28, height + (drag.currentDeltaMinutes / 60) * HOUR_HEIGHT) : height,
+                            background: colors.bg,
+                            border: isExternal ? `1px dashed ${colors.border}` : `1px solid ${colors.border}`,
+                            color: colors.text,
+                            opacity: isDragging ? 0.85 : isExternal ? 0.85 : 1,
+                            zIndex: isDragging ? 20 : 2,
                           }}
-                          title={`${a.customerName} — ${a.vehicle}`}
+                          title={`${a.vehicle}${a.customerName ? " — " + a.customerName : ""}${isExternal ? " (Google Calendar)" : ""}`}
                         >
-                          <div className="text-[10px] font-bold truncate">{timeOf(a.startAt)} {a.customerName}</div>
-                          <div className="text-[9px] truncate opacity-80">{a.vehicle}</div>
+                          <div className="text-[10px] font-bold truncate flex items-center gap-1">
+                            {isExternal && <CalendarDays size={9} className="flex-shrink-0 opacity-70" />}
+                            {a.vehicle || "RDV"}
+                          </div>
+                          <div className="text-[9px] truncate opacity-80 tabular-nums">{timeOf(a.startAt)}–{timeOf(a.endAt)}{a.customerName ? ` · ${a.customerName}` : ""}</div>
                           {canResize && (
                             <div
                               onPointerDown={(e) => startDrag(e, "appointment", a.id, a.startAt, durMin, dayIdx, "resize")}
@@ -470,12 +540,13 @@ export default function AgendaCalendar({ view, dateStr, label, appointments, blo
         onCreated={refresh}
       />
 
-      <CreateManualAppointmentModal
+      <QuickAppointmentModal
         key={String(createAppointmentOpen)}
         open={createAppointmentOpen}
         onOpenChange={setCreateAppointmentOpen}
         durationOptions={durationOptions}
         defaultDurationMinutes={durationOptions[0]?.minutes ?? 60}
+        initialStartAt={quickCreateStartAt}
         onCreated={refresh}
       />
     </div>
@@ -541,75 +612,115 @@ function MonthGrid({ appointmentsByDay, blocksByDay, closedDayLabels, onOpenAppo
   );
 }
 
+const MOBILE_HOUR_HEIGHT = 64; // px par heure — plus grand qu'en desktop (56px) pour des cibles tactiles confortables.
+const MOBILE_MIN_ITEM_HEIGHT = 44; // jamais en dessous de la cible tactile minimale, même pour un RDV de 15-30 min.
+
 /**
- * Vue jour mobile — liste chronologique de cartes plutôt qu'une grille
- * horaire (trop large sous 640px, voir mission de refonte mobile). Chaque
- * carte : heure, client, véhicule, statut, durée — actions principales
- * (ouvrir la fiche) accessibles au pouce sur toute la carte.
+ * Vue jour mobile — vraie timeline verticale tactile (pas une simple liste
+ * de cartes) : repères horaires, blocs proportionnels à la durée, tap sur un
+ * créneau vide pour créer rapidement un RDV, tap sur un RDV/bloc pour
+ * l'ouvrir. Une seule colonne pleine largeur (le téléphone n'a pas besoin de
+ * 7 colonnes minuscules) — voir mission de refonte mobile.
  */
-function AgendaMobileDayList({ appointments, blocks, closedLabel, onOpenAppointment }: {
+function AgendaMobileDayTimeline({ appointments, blocks, closedLabel, hours, gridHourBounds, dateStr, now, onOpenAppointment, onCreateAt }: {
   appointments: AgendaAppointment[];
   blocks: AgendaBlockItem[];
   closedLabel?: string;
+  hours: number[];
+  gridHourBounds: { startHour: number; endHour: number };
+  dateStr: string;
+  now: Date | null;
   onOpenAppointment: (id: string) => void;
+  onCreateAt: (startAt: Date) => void;
 }) {
-  type Item = { key: string; startAt: string; endAt: string; kind: "appointment" | "block"; data: AgendaAppointment | AgendaBlockItem };
-  const items: Item[] = [
-    ...appointments.map((a): Item => ({ key: `a-${a.id}`, startAt: a.startAt, endAt: a.endAt, kind: "appointment", data: a })),
-    ...blocks.map((b): Item => ({ key: `b-${b.id}`, startAt: b.startAt, endAt: b.endAt, kind: "block", data: b })),
-  ].sort((x, y) => (x.startAt < y.startAt ? -1 : 1));
+  const gridHeight = hours.length * MOBILE_HOUR_HEIGHT;
+  const isToday = now !== null && dateStr === dateKeyOf(now.toISOString());
+  const nowTop = isToday && now ? (minutesFromGridStart(now.toISOString(), gridHourBounds.startHour) / 60) * MOBILE_HOUR_HEIGHT : null;
+
+  const handleTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const offsetY = e.clientY - rect.top;
+    const minutesFromStart = Math.max(0, snapMinutes(pixelsToMinutes(offsetY, MOBILE_HOUR_HEIGHT)));
+    const totalMinutes = gridHourBounds.startHour * 60 + minutesFromStart;
+    const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, "0");
+    const mm = String(totalMinutes % 60).padStart(2, "0");
+    onCreateAt(parisWallTimeToUtc(dateStr, `${hh}:${mm}`));
+  };
 
   return (
-    <div className="space-y-2 mb-4">
+    <div className="mb-4">
       {closedLabel && (
-        <div className="px-4 py-3 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+        <div className="px-4 py-3 mb-2 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-bold uppercase tracking-wider flex items-center gap-2">
           <CalendarOff size={15} /> Fermé — {closedLabel}
         </div>
       )}
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 text-gray-600">
-          <CalendarDays size={28} className="mb-2 opacity-50" />
-          <p className="text-sm">Aucun rendez-vous ni bloc aujourd&apos;hui.</p>
+      {appointments.length === 0 && blocks.length === 0 && (
+        <p className="text-gray-600 text-xs text-center py-2">Aucun rendez-vous aujourd&apos;hui — touchez un créneau pour en créer un.</p>
+      )}
+      <div className="border flex" style={{ borderColor: "#1e1e1e" }}>
+        <div className="w-14 flex-shrink-0 border-r" style={{ borderColor: "#1e1e1e" }}>
+          {hours.map((h) => (
+            <div key={h} style={{ height: MOBILE_HOUR_HEIGHT }} className="relative">
+              <span className="absolute -top-2 right-2 text-gray-400 text-xs font-bold tabular-nums">{hourLabel(h)}</span>
+            </div>
+          ))}
         </div>
-      ) : (
-        items.map((item) => {
-          if (item.kind === "block") {
-            const b = item.data as AgendaBlockItem;
-            const durMin = Math.round((new Date(b.endAt).getTime() - new Date(b.startAt).getTime()) / 60000);
+        <div className="relative flex-1" style={{ height: gridHeight }} onClick={handleTap}>
+          {hours.map((h, i) => (
+            <div key={h} className="absolute left-0 right-0 border-t" style={{ top: i * MOBILE_HOUR_HEIGHT, borderColor: "#232323" }} />
+          ))}
+          {nowTop !== null && (
+            <div className="absolute left-0 right-0 z-10 pointer-events-none flex items-center" style={{ top: nowTop }}>
+              <span className="w-2 h-2 rounded-full bg-red-500 -ml-0.5 flex-shrink-0" />
+              <div className="flex-1 border-t border-red-500" />
+            </div>
+          )}
+          {blocks.map((b) => {
+            const top = Math.max(0, minutesFromGridStart(b.startAt, gridHourBounds.startHour) / 60) * MOBILE_HOUR_HEIGHT;
+            const durMin = (new Date(b.endAt).getTime() - new Date(b.startAt).getTime()) / 60000;
+            const height = Math.max(MOBILE_MIN_ITEM_HEIGHT, (durMin / 60) * MOBILE_HOUR_HEIGHT);
             return (
-              <div key={item.key} className="px-4 py-3 border flex items-center gap-3" style={{ borderColor: AGENDA_BLOCK_HEX.border, background: AGENDA_BLOCK_HEX.bg }}>
-                <span className="text-sm font-bold flex-shrink-0" style={{ color: AGENDA_BLOCK_HEX.text }}>{timeOf(b.startAt)}</span>
-                <span className="text-sm font-bold uppercase tracking-wider truncate" style={{ color: AGENDA_BLOCK_HEX.text }}>{b.label}</span>
-                <span className="text-xs text-gray-500 ml-auto flex-shrink-0">{durMin} min</span>
+              <div
+                key={b.id}
+                className="absolute left-1 right-1 px-2 py-1 overflow-hidden flex flex-col justify-center"
+                style={{ top, height, background: AGENDA_BLOCK_HEX.bg, border: `1px solid ${AGENDA_BLOCK_HEX.border}`, color: AGENDA_BLOCK_HEX.text }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="text-xs font-bold uppercase tracking-wider truncate">{b.label}</span>
+                <span className="text-[10px] opacity-80 tabular-nums">{timeOf(b.startAt)}–{timeOf(b.endAt)}</span>
               </div>
             );
-          }
-          const a = item.data as AgendaAppointment;
-          const durMin = Math.round((new Date(a.endAt).getTime() - new Date(a.startAt).getTime()) / 60000);
-          const colors = APPOINTMENT_STATUS_HEX[a.status] ?? APPOINTMENT_STATUS_HEX.PENDING;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => onOpenAppointment(a.id)}
-              className="w-full text-left px-4 py-3 border min-h-[44px] flex items-center gap-3 active:scale-[0.99] transition-transform"
-              style={{ borderColor: colors.border, background: colors.bg }}
-            >
-              <div className="flex flex-col items-center flex-shrink-0 w-14">
-                <span className="text-sm font-bold" style={{ color: colors.text }}>{timeOf(a.startAt)}</span>
-                <span className="text-[10px] text-gray-500 flex items-center gap-0.5"><Clock size={9} /> {durMin}min</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-white text-sm font-bold truncate">{a.customerName}</p>
-                <p className="text-gray-400 text-xs truncate flex items-center gap-1"><Car size={11} className="flex-shrink-0" /> {a.vehicle}</p>
-              </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 flex-shrink-0" style={{ color: colors.text, background: "rgba(0,0,0,0.2)" }}>
-                {APPOINTMENT_STATUS_LABELS[a.status] ?? a.status}
-              </span>
-            </button>
-          );
-        })
-      )}
+          })}
+          {appointments.map((a) => {
+            const top = Math.max(0, minutesFromGridStart(a.startAt, gridHourBounds.startHour) / 60) * MOBILE_HOUR_HEIGHT;
+            const durMin = (new Date(a.endAt).getTime() - new Date(a.startAt).getTime()) / 60000;
+            const height = Math.max(MOBILE_MIN_ITEM_HEIGHT, (durMin / 60) * MOBILE_HOUR_HEIGHT);
+            const isExternal = a.source === "GOOGLE_EXTERNAL";
+            const colors = APPOINTMENT_STATUS_HEX[a.status] ?? APPOINTMENT_STATUS_HEX.PENDING;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onOpenAppointment(a.id); }}
+                className="absolute left-1 right-1 px-2 py-1 overflow-hidden text-left flex flex-col justify-center active:scale-[0.99] transition-transform"
+                style={{ top, height, background: colors.bg, border: isExternal ? `1px dashed ${colors.border}` : `1px solid ${colors.border}`, color: colors.text }}
+              >
+                <span className="text-xs font-bold truncate flex items-center gap-1">
+                  {isExternal && <CalendarDays size={10} className="flex-shrink-0 opacity-70" />}
+                  {a.vehicle || "RDV"}
+                </span>
+                <span className="text-[10px] opacity-80 truncate tabular-nums flex items-center gap-1">
+                  <Clock size={9} className="flex-shrink-0" /> {timeOf(a.startAt)}–{timeOf(a.endAt)}
+                  {a.customerName && <><Car size={9} className="flex-shrink-0 ml-1" /> {a.customerName}</>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-gray-700 text-[10px] mt-2 flex items-center gap-1">
+        <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: APPOINTMENT_STATUS_HEX.CONFIRMED.text }} /> Statuts identiques à la vue semaine — touchez un RDV pour le détail.
+      </p>
     </div>
   );
 }

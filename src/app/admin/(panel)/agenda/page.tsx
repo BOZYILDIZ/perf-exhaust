@@ -106,6 +106,8 @@ export default async function AdminAgendaPage({ searchParams }: { searchParams: 
             quoteRequestId: a.quoteRequestId,
             customerName: a.customerName,
             vehicle: a.vehicle,
+            licensePlate: a.licensePlate,
+            source: a.source,
             startAt: a.startAt.toISOString(),
             endAt: a.endAt.toISOString(),
             status: a.status,
