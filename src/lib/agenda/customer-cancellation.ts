@@ -3,6 +3,7 @@ import { getDb } from '@/lib/db'
 import { hashCancellationToken } from './cancellation-token'
 import { sendAppointmentCancelledByCustomerEmail, sendAppointmentCancelledNotificationToShop } from '@/lib/email'
 import { logActivityEvent, ACTIVITY_EVENT_TYPES } from '@/lib/activity-events'
+import { cancelAppointmentInGoogle } from '@/lib/google-calendar/sync'
 
 const CANCELLATION_WINDOW_MS = 48 * 3600 * 1000
 
@@ -163,6 +164,10 @@ export async function cancelAppointmentByCustomer(token: string, reason: string 
     title: `Rendez-vous annulé par le client — ${appt.vehicle}`,
     actor: 'customer',
     metadata: reason ? { reason: reason.slice(0, 500) } : undefined,
+  })
+
+  await cancelAppointmentInGoogle(appt.id).catch((err) => {
+    console.error(`[agenda] Échec inattendu de la suppression Google pour le rendez-vous ${appt.id} (annulation client non affectée) :`, err)
   })
 
   return { success: true }

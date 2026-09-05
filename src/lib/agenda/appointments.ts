@@ -15,6 +15,7 @@ import {
 import { isPennylaneV2Configured } from '@/lib/pennylane-v2/config'
 import { searchCustomersByEmail, searchCustomersByPhone } from '@/lib/pennylane-v2/customers'
 import { logActivityEvent, ACTIVITY_EVENT_TYPES } from '@/lib/activity-events'
+import { syncAppointmentToGoogle, cancelAppointmentInGoogle } from '@/lib/google-calendar/sync'
 
 function cancellationUrlFor(token: string): string {
   return `https://perfexhaust.fr/rendez-vous/annuler/${token}`
@@ -208,6 +209,12 @@ export async function createAppointment(input: CreateAppointmentInput): Promise<
     metadata: { startAt: created.startAt.toISOString() },
   })
 
+  // Best-effort (voir sync.ts) : un Google Calendar indisponible/non
+  // connecté ne doit jamais empêcher la création, déjà réussie, du RDV.
+  await syncAppointmentToGoogle(created.id).catch((err) => {
+    console.error(`[agenda] Échec inattendu de la synchro Google pour le rendez-vous ${created.id} (rendez-vous non affecté) :`, err)
+  })
+
   return { id: created.id, startAt: created.startAt, endAt: created.endAt, rawCancellationToken: token }
 }
 
@@ -341,6 +348,10 @@ export async function createManualAppointment(input: CreateManualAppointmentInpu
     metadata: { startAt: created.startAt.toISOString(), manual: true },
   })
 
+  await syncAppointmentToGoogle(created.id).catch((err) => {
+    console.error(`[agenda] Échec inattendu de la synchro Google pour le rendez-vous manuel ${created.id} (rendez-vous non affecté) :`, err)
+  })
+
   return {
     id: created.id,
     startAt: created.startAt,
@@ -433,6 +444,12 @@ export async function rescheduleAppointment(appointmentId: string, startAt: Date
     metadata: { startAt: updated.startAt.toISOString() },
   })
 
+  // Met à jour (jamais ne recrée) le même événement Google — voir sync.ts,
+  // réutilise googleCalendarEventId s'il existe déjà.
+  await syncAppointmentToGoogle(updated.id).catch((err) => {
+    console.error(`[agenda] Échec inattendu de la synchro Google après déplacement du rendez-vous ${updated.id} (déplacement non affecté) :`, err)
+  })
+
   return { id: updated.id, startAt: updated.startAt, endAt: updated.endAt, changed: true, rawCancellationToken: token }
 }
 
@@ -487,6 +504,10 @@ export async function cancelAppointmentByWorkshop(appointmentId: string): Promis
     type: ACTIVITY_EVENT_TYPES.APPOINTMENT_CANCELLED,
     title: `Rendez-vous annulé par l'atelier — ${existing.vehicle}`,
     actor: 'admin',
+  })
+
+  await cancelAppointmentInGoogle(existing.id).catch((err) => {
+    console.error(`[agenda] Échec inattendu de la suppression Google pour le rendez-vous ${existing.id} (annulation non affectée) :`, err)
   })
 }
 
