@@ -7,6 +7,7 @@
  * (email, adresse de facturation) dans un événement de calendrier, qui peut
  * être vu sur un téléphone partagé/notifications verrouillées.
  */
+import { parisWallTimeToUtc } from '@/lib/agenda/timezone'
 
 export interface AppointmentForGoogleEvent {
   id: string
@@ -84,6 +85,24 @@ export interface ExternalAppointmentFields {
   googleCalendarUpdatedAt: Date | null
 }
 
+/**
+ * Résout les bornes réelles [start, end) d'un événement Google — gère aussi
+ * bien un événement horodaté (`dateTime`) qu'un événement "journée entière"
+ * (`date` seul, ex. "2026-09-10"). Pour ce dernier, `end.date` est EXCLUSIF
+ * par convention Google (un événement d'1 jour a `start.date=J`,
+ * `end.date=J+1`) — minuit Europe/Paris de cette date exclusive est donc
+ * directement la bonne borne de fin, sans calcul supplémentaire.
+ */
+export function resolveGoogleEventTimes(event: Pick<GoogleEventResource, 'start' | 'end'>): { startAt: Date; endAt: Date } | null {
+  if (event.start?.dateTime && event.end?.dateTime) {
+    return { startAt: new Date(event.start.dateTime), endAt: new Date(event.end.dateTime) }
+  }
+  if (event.start?.date && event.end?.date) {
+    return { startAt: parisWallTimeToUtc(event.start.date, '00:00'), endAt: parisWallTimeToUtc(event.end.date, '00:00') }
+  }
+  return null
+}
+
 export function mapGoogleEventToAppointmentFields(event: GoogleEventResource, resolvedStart: Date, resolvedEnd: Date): ExternalAppointmentFields {
   const title = event.summary?.trim() || 'Événement Google Calendar'
   return {
@@ -106,4 +125,18 @@ export function mapGoogleEventToAppointmentFields(event: GoogleEventResource, re
 export function hasExternalGoogleChangeSince(currentGoogleUpdated: Date, lastKnownUpdatedAt: Date | null): boolean {
   if (!lastKnownUpdatedAt) return true
   return currentGoogleUpdated.getTime() > lastKnownUpdatedAt.getTime()
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Fenêtre d'import raisonnable pour la toute PREMIÈRE synchronisation
+ * (aucun syncToken encore connu) — voir mission § 21 : jamais plusieurs
+ * années d'historique. Les synchros suivantes utilisent le syncToken
+ * incrémental de Google, qui ignore ces bornes.
+ */
+export function computeInitialSyncWindow(now: Date): { timeMin: string; timeMax: string } {
+  const timeMin = new Date(now.getTime() - 30 * DAY_MS)
+  const timeMax = new Date(now.getTime() + 183 * DAY_MS) // ~6 mois
+  return { timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString() }
 }

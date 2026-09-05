@@ -37,6 +37,7 @@ export default function GoogleCalendarSettings() {
   const [calendarNameInput, setCalendarNameInput] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [syncResult, setSyncResult] = useState<{ imported: number; updated: number; cancelledExternal: number; flaggedConflicts: number; errors: string[] } | null>(null);
 
   const load = async () => {
     try {
@@ -114,6 +115,24 @@ export default function GoogleCalendarSettings() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Échec du test");
       setMsg({ type: "ok", text: `Connexion OK — calendrier « ${data.calendarSummary} » accessible.` });
+    } catch (e) {
+      setMsg({ type: "err", text: e instanceof Error ? e.message : "Erreur réseau." });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const syncNow = async () => {
+    setBusy("sync");
+    setMsg(null);
+    setSyncResult(null);
+    try {
+      const res = await fetch("/api/admin/google-calendar/sync", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Échec de la synchronisation");
+      setSyncResult({ imported: data.imported, updated: data.updated, cancelledExternal: data.cancelledExternal, flaggedConflicts: data.flaggedConflicts, errors: data.errors });
+      setMsg({ type: data.errors?.length ? "err" : "ok", text: data.errors?.length ? `Synchronisation terminée avec ${data.errors.length} erreur(s) — voir le détail.` : "Synchronisation terminée." });
+      await load();
     } catch (e) {
       setMsg({ type: "err", text: e instanceof Error ? e.message : "Erreur réseau." });
     } finally {
@@ -237,8 +256,26 @@ export default function GoogleCalendarSettings() {
           {busy === "test" ? <Loader2 size={13} className="animate-spin" /> : null} Tester la connexion
         </button>
 
-        {/* "Synchroniser maintenant" branché en Phase D/E — bouton non affiché tant que la synchro elle-même n'existe pas encore. */}
+        <button
+          type="button"
+          disabled={busy !== null || !status?.connected || !status?.calendarId}
+          onClick={syncNow}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] text-xs font-bold uppercase tracking-wider text-gray-300 border border-gray-700 hover:border-gray-500 disabled:opacity-40 transition-colors"
+        >
+          {busy === "sync" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Synchroniser maintenant
+        </button>
       </div>
+
+      {syncResult && (
+        <div className="mt-4 text-sm text-gray-300 space-y-1">
+          <p>{syncResult.imported} importé(s) · {syncResult.updated} mis à jour · {syncResult.cancelledExternal} annulé(s) (créneau libéré) · {syncResult.flaggedConflicts} signalé(s) pour vérification</p>
+          {syncResult.errors.length > 0 && (
+            <ul className="text-red-400 text-xs list-disc list-inside">
+              {syncResult.errors.map((e, i) => <li key={i}>{e}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
 
       <p className="text-gray-700 text-[11px] mt-3 flex items-center gap-1.5">
         <RefreshCw size={11} className="flex-shrink-0" /> Aucun cron n&apos;est activé — la synchronisation reste manuelle pour l&apos;instant.

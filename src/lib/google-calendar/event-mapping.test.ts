@@ -11,6 +11,8 @@ import {
   buildGoogleEventDescription,
   mapGoogleEventToAppointmentFields,
   hasExternalGoogleChangeSince,
+  resolveGoogleEventTimes,
+  computeInitialSyncWindow,
   type AppointmentForGoogleEvent,
 } from './event-mapping'
 
@@ -80,6 +82,34 @@ check('jamais synchronisé auparavant (lastKnown null) → considéré comme un 
 check('même horodatage (on vient de pousser nous-mêmes) → PAS un changement externe, anti-boucle', hasExternalGoogleChangeSince(new Date('2026-09-05T10:00:00.000Z'), new Date('2026-09-05T10:00:00.000Z')) === false)
 check('horodatage Google plus récent que le dernier connu → changement externe réel', hasExternalGoogleChangeSince(new Date('2026-09-05T10:05:00.000Z'), new Date('2026-09-05T10:00:00.000Z')) === true)
 check('horodatage Google plus ANCIEN que le dernier connu (ne devrait pas arriver mais défensif) → pas de changement', hasExternalGoogleChangeSince(new Date('2026-09-05T09:55:00.000Z'), new Date('2026-09-05T10:00:00.000Z')) === false)
+
+// ===== resolveGoogleEventTimes =====
+
+check('événement horodaté (dateTime) → bornes exactes', (() => {
+  const r = resolveGoogleEventTimes({ start: { dateTime: '2026-09-10T09:00:00.000Z' }, end: { dateTime: '2026-09-10T11:00:00.000Z' } })
+  return r?.startAt.toISOString() === '2026-09-10T09:00:00.000Z' && r?.endAt.toISOString() === '2026-09-10T11:00:00.000Z'
+})())
+check('événement journée entière (date seul, 1 jour) → minuit Paris du jour au minuit Paris du lendemain (end.date exclusif)', (() => {
+  const r = resolveGoogleEventTimes({ start: { date: '2026-09-10' }, end: { date: '2026-09-11' } })
+  // 2026-09-10 est en heure d'été (UTC+2) → minuit Paris = 22:00 UTC la veille.
+  return r?.startAt.toISOString() === '2026-09-09T22:00:00.000Z' && r?.endAt.toISOString() === '2026-09-10T22:00:00.000Z'
+})())
+check('événement sans aucun horaire exploitable → null (garde défensive)', resolveGoogleEventTimes({}) === null)
+
+// ===== computeInitialSyncWindow =====
+
+check('fenêtre initiale : timeMin ~30 jours avant maintenant', (() => {
+  const now = new Date('2026-09-05T12:00:00.000Z')
+  const w = computeInitialSyncWindow(now)
+  const diffDays = (now.getTime() - new Date(w.timeMin).getTime()) / 86_400_000
+  return Math.round(diffDays) === 30
+})())
+check('fenêtre initiale : timeMax ~6 mois après maintenant, jamais plusieurs années', (() => {
+  const now = new Date('2026-09-05T12:00:00.000Z')
+  const w = computeInitialSyncWindow(now)
+  const diffDays = (new Date(w.timeMax).getTime() - now.getTime()) / 86_400_000
+  return diffDays > 170 && diffDays < 200
+})())
 
 console.log(`\n=== ${passed}/${passed + failed} tests réussis ===`)
 if (failed > 0) process.exit(1)
