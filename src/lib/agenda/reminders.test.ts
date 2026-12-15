@@ -61,8 +61,20 @@ check(
   dueReminders([base({ startAt: new Date(NOW.getTime() + 23 * HOUR_MS + 50 * 60_000) })], NOW).some((d) => d.kind === '24h')
 )
 check(
-  'hors tolérance : dans 22h (40 min hors fenêtre) → rappel 24h pas encore dû',
-  dueReminders([base({ startAt: new Date(NOW.getTime() + 22 * HOUR_MS) })], NOW).length === 0
+  'rattrapage : dans 22h (job passé en retard) → rappel 24h encore envoyé',
+  dueReminders([base({ startAt: new Date(NOW.getTime() + 22 * HOUR_MS) })], NOW).some((d) => d.kind === '24h')
+)
+check(
+  'rattrapage borné : dans 19h → plus de rappel « demain » (le texte serait faux)',
+  dueReminders([base({ startAt: new Date(NOW.getTime() + 19 * HOUR_MS) })], NOW).length === 0
+)
+check(
+  'dans 24h30 → rappel 24h pas encore dû',
+  dueReminders([base({ startAt: new Date(NOW.getTime() + 24 * HOUR_MS + 30 * 60_000) })], NOW).length === 0
+)
+check(
+  'rattrapage 1h : dans 20 min (job en retard) → rappel 1h encore envoyé, jamais le 24h',
+  (() => { const r = dueReminders([base({ startAt: new Date(NOW.getTime() + 20 * 60_000) })], NOW); return r.length === 1 && r[0].kind === '1h' })()
 )
 check(
   'les deux rappels peuvent être dus indépendamment pour deux RDV différents dans la même exécution',

@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
+/**
+ * Identifiant de la version déployée — figé dans le bundle au build, côté
+ * navigateur ET côté serveur. L'appli admin installée sur l'iPhone compare
+ * le sien à celui du serveur (/api/admin/version) pour proposer la mise à
+ * jour (voir src/components/admin/simple/UpdateBanner.tsx).
+ */
+const APP_VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now()}`).slice(0, 12);
+
 const nextConfig: NextConfig = {
+  env: { APP_VERSION },
   // Prisma + pg utilisent les APIs Node natives : à laisser hors bundle serveur
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
   images: {

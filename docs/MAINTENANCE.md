@@ -117,6 +117,35 @@ npm run db:seed      # importe les projets historiques (idempotent)
 npm run db:studio    # explorer la base (Prisma Studio)
 ```
 
+## 📱 Admin simplifié (accueil /admin)
+
+Depuis la refonte « admin simple », `/admin` est un écran unique pensé pour le téléphone (PWA iPhone) :
+
+- **À appeler** : demandes du site sans RDV (statuts NOUVELLE → ACCEPTE). Bouton appel direct, « Fixer le RDV », « Pas intéressé » (= REFUSE).
+- **Mes RDV** : RDV actifs non terminés. Le **+** crée un RDV manuel : seuls *nom/prénom + marque + modèle* sont obligatoires. Les créneaux déjà pris, fermés ou passés sont barrés et refusés côté serveur (409).
+- **Terminés — facture à faire** : après « Véhicule terminé » (mail « véhicule prêt » au client). « Copier pour Pennylane » puis « Facture faite » clôture le dossier (RESTITUE + COMPLETED → demande d'avis Google automatique).
+- **Plus** : planning, horaires et congés, historique, réalisations / prestations / FAQ (interrupteur en ligne / masqué), notifications, Pennylane, mise à jour de l'appli, et **Interface complète** (`/admin/tableau-de-bord`, l'ancien admin inchangé).
+
+Aucune migration de base : les étapes sont déduites des statuts existants (`src/lib/simple/data.ts`).
+
+### Relances de devis
+
+Les relances automatiques de devis sont **désactivées** (`runAutomations` dans `src/lib/automation-runner.ts`) : le gérant donne ses prix à l'oral.
+
+### Automatisations toutes les 15 min (rappels 24 h / 1 h, avis Google)
+
+La route `GET /api/cron/automations` exige `Authorization: Bearer <CRON_SECRET>`. Elle est appelée par `.github/workflows/automations.yml` (GitHub Actions, toutes les 15 min) :
+
+1. Générer un secret long : `openssl rand -hex 32`.
+2. Vercel › Settings › Environment Variables : `CRON_SECRET` = ce secret (Production), puis redéployer.
+3. GitHub › Settings › Secrets and variables › Actions : `CRON_SECRET` = le même secret.
+
+Sans ce secret, le workflow ne fait rien (et sort en succès). Les rappels ont une fenêtre de rattrapage : un rappel « veille » n'est jamais envoyé moins de 20 h avant le RDV, un rappel « 1 h » jamais après le début.
+
+### Mise à jour de la PWA
+
+`next.config.ts` grave la version (`VERCEL_GIT_COMMIT_SHA`) dans le build ; `/api/admin/version` la renvoie. L'appli compare toutes les 5 min et au retour au premier plan, et affiche un bandeau bleu « Nouvelle version disponible ». Sinon : fermer complètement l'appli (balayer vers le haut dans le sélecteur d'applis) et la rouvrir.
+
 ## 🧾 Intégration Pennylane — devis & factures
 
 **Principe non négociable : Pennylane est la source unique pour les devis et

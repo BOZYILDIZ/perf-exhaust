@@ -11,8 +11,9 @@ import { sendAppointmentReminderEmail, sendFollowupEmail, sendReviewRequestEmail
 /**
  * Point d'entrée unique des automatisations commerciales (rappels, relances,
  * demandes d'avis) — voir docs/MAINTENANCE.md pour le détail. Volontairement
- * PAS branché sur un cron Vercel pour l'instant (aucun secret/cron créé) :
- * appelable manuellement (route protégée admin) en attendant.
+ * déclenché toutes les 15 min par .github/workflows/automations.yml, qui
+ * appelle /api/cron/automations (protégée par CRON_SECRET), et toujours
+ * appelable à la main depuis l'admin.
  *
  * Isolation stricte : chaque catégorie, et chaque ÉLÉMENT à l'intérieur
  * d'une catégorie, est traité dans son propre try/catch — l'échec d'un
@@ -113,6 +114,7 @@ async function resolvePennylaneGateStatus(quoteRequestId: string, pennylaneQuote
   return match ? match.status : 'unknown'
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- désactivé volontairement, voir runAutomations()
 async function runFollowups(now: Date): Promise<AutomationCategoryResult> {
   const result = emptyResult()
   const db = getDb()
@@ -223,9 +225,13 @@ async function runReviewRequests(now: Date): Promise<AutomationCategoryResult> {
  * élément est également isolé (voir les boucles ci-dessus).
  */
 export async function runAutomations(now: Date = new Date()): Promise<AutomationRunResult> {
-  const [reminders, followups, reviewRequests] = await Promise.allSettled([
+  // Relances commerciales de devis désactivées (2026-12, admin simplifié) :
+  // l'atelier donne ses devis à l'oral, il n'y a plus d'étape "devis
+  // envoyé" à relancer. runFollowups() est gardé pour pouvoir les
+  // réactiver en une ligne si besoin.
+  const followups = emptyResult()
+  const [reminders, reviewRequests] = await Promise.allSettled([
     runReminders(now),
-    runFollowups(now),
     runReviewRequests(now),
   ]).then((results) =>
     results.map((r) => {
