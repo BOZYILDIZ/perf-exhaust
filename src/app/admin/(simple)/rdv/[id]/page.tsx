@@ -53,6 +53,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ id
           hasEmail={Boolean(a.email)}
           stage={stage}
           realisationId={a.realisationId}
+          inPennylane={a.inPennylane}
           pennylane={{ name: a.name, phone: a.phone, email: a.email, address: a.address, vehicle: a.vehicle, work: a.message }}
         />
       ) : null}

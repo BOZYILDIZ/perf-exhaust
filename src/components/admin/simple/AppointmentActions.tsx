@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ExternalLink } from "lucide-react";
 import { homeWith } from "./Toast";
 import { BottomBar, btn } from "./ui";
 
@@ -32,7 +32,7 @@ function pennylaneText(p: PennylaneInfo): string {
  * annuler), terminé (facture : copier pour Pennylane / facture faite).
  */
 export default function AppointmentActions({
-  id, name, hasEmail, stage, pennylane, realisationId,
+  id, name, hasEmail, stage, pennylane, realisationId, inPennylane,
 }: {
   id: string;
   name: string;
@@ -40,6 +40,7 @@ export default function AppointmentActions({
   stage: "todo" | "invoice";
   pennylane: PennylaneInfo;
   realisationId: string | null;
+  inPennylane: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -122,9 +123,23 @@ export default function AppointmentActions({
         </>
       ) : (
         <>
-          <button type="button" className={btn.primary} disabled={busy} onClick={copy}>
-            {copied ? <><Check size={20} aria-hidden /> Copié — colle dans Pennylane</> : <><Copy size={20} aria-hidden /> Copier pour Pennylane</>}
-          </button>
+          {inPennylane ? (
+            <div className="flex items-center gap-2 rounded-xl border border-[#1d4d33] bg-[#0f2a1c] px-3.5 py-2.5 text-[14px] text-[#9ff0c0]">
+              <Check size={18} aria-hidden className="flex-shrink-0" /> Client déjà dans Pennylane — fais la facture sur sa fiche
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#4d3a1d] bg-[#2a200f] px-3.5 py-2.5 text-[14px] text-[#ffd08a]">
+              Client ajouté à la main, pas encore dans Pennylane : copie ses infos pour le créer.
+            </div>
+          )}
+          <a href="https://app.pennylane.com/" target="_blank" rel="noopener noreferrer" className={btn.primary}>
+            <ExternalLink size={20} aria-hidden /> Ouvrir Pennylane
+          </a>
+          {!inPennylane ? (
+            <button type="button" className={btn.secondary} disabled={busy} onClick={copy}>
+              {copied ? <><Check size={20} aria-hidden /> Copié — colle dans Pennylane</> : <><Copy size={20} aria-hidden /> Copier ses infos</>}
+            </button>
+          ) : null}
           <button type="button" className={btn.secondary} disabled={busy} onClick={invoiceDone}>Facture faite</button>
           {realisationId ? (
             <Link href={`/admin/realisations/${realisationId}/edit`} className={btn.ghost}>Voir la réalisation pour le site</Link>

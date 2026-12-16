@@ -123,7 +123,7 @@ Depuis la refonte « admin simple », `/admin` est un écran unique pensé pour 
 
 - **À appeler** : demandes du site sans RDV (statuts NOUVELLE → ACCEPTE). Bouton appel direct, « Fixer le RDV », « Pas intéressé » (= REFUSE).
 - **Mes RDV** : RDV actifs non terminés. Le **+** crée un RDV manuel : seuls *nom/prénom + marque + modèle* sont obligatoires. Les créneaux déjà pris, fermés ou passés sont barrés et refusés côté serveur (409).
-- **Terminés — facture à faire** : après « Véhicule terminé » (mail « véhicule prêt » au client). « Copier pour Pennylane » puis « Facture faite » clôture le dossier (RESTITUE + COMPLETED → demande d'avis Google automatique).
+- **Terminés — facture à faire** : après « Véhicule terminé » (mail « véhicule prêt » au client). « Ouvrir Pennylane » (les clients du site y sont déjà créés automatiquement par la synchro API v2 ; « Copier ses infos » n'apparaît que pour un client ajouté à la main et absent de Pennylane) puis « Facture faite » clôture le dossier (RESTITUE + COMPLETED → demande d'avis Google automatique).
 - **Plus** : planning, horaires et congés, historique, réalisations / prestations / FAQ (interrupteur en ligne / masqué), notifications, Pennylane, mise à jour de l'appli, et **Interface complète** (`/admin/tableau-de-bord`, l'ancien admin inchangé).
 
 Aucune migration de base : les étapes sont déduites des statuts existants (`src/lib/simple/data.ts`).

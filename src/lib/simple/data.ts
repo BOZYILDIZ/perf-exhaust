@@ -56,6 +56,8 @@ export interface SimpleAppointment {
   photosApres: WorkshopPhoto[]
   realisationId: string | null
   address: string
+  /** Client déjà présent dans Pennylane (créé automatiquement via le site, ou retrouvé par email/téléphone pour un RDV manuel). */
+  inPennylane: boolean
 }
 
 export interface SimpleHistoryItem {
@@ -105,7 +107,7 @@ function toLead(q: LeadRow): SimpleLead {
 }
 
 const apptInclude = {
-  quoteRequest: { select: { message: true, typeProjet: true, billingAddress: true, billingPostalCode: true, billingCity: true } },
+  quoteRequest: { select: { message: true, typeProjet: true, billingAddress: true, billingPostalCode: true, billingCity: true, pennylaneCustomerId: true } },
   realisation: { select: { id: true } },
 } as const
 
@@ -114,7 +116,8 @@ type ApptRow = {
   startAt: Date; endAt: Date; durationMinutes: number; notes: string; vehicleNotes: string; workshopStatus: string | null
   vehicleReadyNotifiedAt: Date | null; photosAvant: unknown; photosApres: unknown
   customerAddress: string | null
-  quoteRequest: { message: string; typeProjet: string; billingAddress: string | null; billingPostalCode: string | null; billingCity: string | null } | null
+  pennylaneCustomerId: string | null
+  quoteRequest: { message: string; typeProjet: string; billingAddress: string | null; billingPostalCode: string | null; billingCity: string | null; pennylaneCustomerId: string | null } | null
   realisation: { id: string } | null
 }
 
@@ -139,6 +142,7 @@ function toAppointment(a: ApptRow): SimpleAppointment {
     address: a.quoteRequest
       ? [a.quoteRequest.billingAddress, [a.quoteRequest.billingPostalCode, a.quoteRequest.billingCity].filter(Boolean).join(' ')].filter(Boolean).join(', ')
       : a.customerAddress ?? '',
+    inPennylane: Boolean(a.pennylaneCustomerId || a.quoteRequest?.pennylaneCustomerId),
   }
 }
 

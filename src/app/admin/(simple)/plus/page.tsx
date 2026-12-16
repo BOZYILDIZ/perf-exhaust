@@ -1,4 +1,5 @@
 import { getDb, isDbConfigured } from "@/lib/db";
+import { isPennylaneV2Configured } from "@/lib/pennylane-v2/config";
 import { listWorkshopClosures } from "@/lib/agenda/settings";
 import { todayParisDateString } from "@/lib/agenda/calendar-range";
 import { Page, BackLink, Title } from "@/components/admin/simple/ui";
@@ -45,7 +46,7 @@ export default async function PlusPage() {
         ]} />
         <MenuList title="Compte" rows={[
           { href: "/admin/plus/notifications", mono: "N", tone: "amber", label: "Notifications", hint: "Alerte à chaque nouvelle demande" },
-          { href: "/admin/plus/pennylane", mono: "€", tone: "amber", label: "Pennylane", hint: "Tes factures", value: "Manuel" },
+          { href: "/admin/plus/pennylane", mono: "€", tone: "amber", label: "Pennylane", hint: "Clients créés automatiquement", value: isPennylaneV2Configured() ? "Connecté" : "" },
           { href: "/admin/plus/mise-a-jour", mono: "↻", tone: "amber", label: "Mise à jour de l'appli", hint: "Avoir la dernière version" },
           { href: "/admin/tableau-de-bord", mono: "≡", tone: "grey", label: "Interface complète", hint: "L'ancien admin, avec tous les détails" },
         ]} />
