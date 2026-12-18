@@ -5,7 +5,7 @@ import { telHref } from "@/lib/simple/format";
 /** Petites briques visuelles partagées par toutes les pages de l'admin simplifié (charte noir / bleu #1266EA de la maquette validée). */
 
 export function Page({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
-  return <div className={`mx-auto w-full px-[18px] pb-10 pt-3 ${wide ? "max-w-[1440px] lg:px-8" : "max-w-xl"}`}>{children}</div>;
+  return <div className={`mx-auto w-full px-[18px] pb-10 pt-3 [overflow-wrap:anywhere] ${wide ? "max-w-[1440px] lg:px-8" : "max-w-xl"}`}>{children}</div>;
 }
 
 export function BackLink({ href, label = "Retour" }: { href: string; label?: string }) {
