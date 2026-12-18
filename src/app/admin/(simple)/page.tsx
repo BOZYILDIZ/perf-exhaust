@@ -50,8 +50,8 @@ export default async function SimpleHome() {
         <h1 className="font-oswald text-[30px] font-semibold">Bonjour</h1>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3 lg:gap-5">
-        <section>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-5">
+        <section className="min-w-0">
           <SectionTitle>À appeler <Count n={leads.length} /></SectionTitle>
           <div className="flex flex-col gap-2.5">
             {leads.length === 0 ? <Empty>Personne à rappeler. Tout est à jour.</Empty> : null}
@@ -71,7 +71,7 @@ export default async function SimpleHome() {
           </div>
         </section>
 
-        <section>
+        <section className="min-w-0">
           <SectionTitle right={<NewButton />}>Mes RDV</SectionTitle>
           <div className="flex flex-col gap-2.5">
             {appointments.length === 0 ? <Empty>Aucun RDV prévu. Touche « + » pour en ajouter un.</Empty> : null}
@@ -94,7 +94,7 @@ export default async function SimpleHome() {
           </div>
         </section>
 
-        <section>
+        <section className="min-w-0">
           <SectionTitle>Terminés — facture à faire</SectionTitle>
           <div className="flex flex-col gap-2.5">
             {toInvoice.length === 0 ? <Empty>Aucune facture en attente.</Empty> : null}
