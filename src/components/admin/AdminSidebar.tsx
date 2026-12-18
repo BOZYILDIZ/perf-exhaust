@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Car, Wrench, FileQuestion, MessageSquareText, CalendarDays, Settings, ExternalLink, LogOut } from "lucide-react";
 
 const links = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/admin/tableau-de-bord", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/realisations", label: "Réalisations", icon: Car, exact: false },
   { href: "/admin/devis", label: "Devis", icon: MessageSquareText, exact: false, badgeKey: "newQuotesCount" as const },
   { href: "/admin/agenda", label: "Agenda", icon: CalendarDays, exact: false },

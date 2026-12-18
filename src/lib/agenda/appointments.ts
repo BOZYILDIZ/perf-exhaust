@@ -1,8 +1,8 @@
 import 'server-only'
 import { getDb } from '@/lib/db'
-import { computeAvailableSlots, isWithinOpenHours, overlapsExisting } from './availability'
+import { computeAvailableSlots, computeSlotGrid, isWithinOpenHours, overlapsExisting, type GridDay } from './availability'
 import { getAgendaSettings, getWorkshopClosureDates } from './settings'
-import { parisWallTimeToUtc } from './timezone'
+import { parisWallTimeToUtc, parisDateString } from './timezone'
 import { addDays } from './calendar-range'
 import { generateCancellationToken } from './cancellation-token'
 import { BLOCKING_APPOINTMENT_STATUSES } from './types'
@@ -87,6 +87,34 @@ export async function getAvailableSlots(params: { from: Date; to: Date; duration
     closures,
     existingAppointments: existing,
     now: params.now ?? new Date(),
+  })
+}
+
+/**
+ * Grille de l'admin simplifié (heures libres ET prises) sur les `days`
+ * prochains jours calendaires à partir d'aujourd'hui (Paris) — mêmes
+ * données que getAvailableSlots, même moteur de règles (computeSlotGrid).
+ */
+export async function getSlotGrid(params: { days: number; durationMinutes: number; stepMinutes?: number; now?: Date; excludeAppointmentId?: string }): Promise<GridDay[]> {
+  const now = params.now ?? new Date()
+  const first = parisDateString(now)
+  const dates = Array.from({ length: params.days }, (_, i) => addDays(first, i))
+  const from = parisWallTimeToUtc(first, '00:00')
+  const to = parisWallTimeToUtc(addDays(first, params.days), '00:00')
+  const [settings, closures, existing] = await Promise.all([
+    getAgendaSettings(),
+    getWorkshopClosureDates(),
+    loadBlockingAppointments(from, to, params.excludeAppointmentId),
+  ])
+  return computeSlotGrid({
+    dates,
+    durationMinutes: params.durationMinutes,
+    stepMinutes: params.stepMinutes ?? 60,
+    weeklyHours: settings.weeklyHours,
+    bufferMinutes: settings.bufferMinutes,
+    closures,
+    existingAppointments: existing,
+    now,
   })
 }
 
@@ -230,6 +258,7 @@ async function findExistingPennylaneCustomerForManualAppointment(
       const byEmail = await searchCustomersByEmail(email)
       if (byEmail.length === 1) return { id: byEmail[0].id, type: 'first_name' in byEmail[0] ? 'individual' : 'company' }
     }
+    if (!telephone) return null
     const { matches: byPhone } = await searchCustomersByPhone(telephone)
     if (byPhone.length === 1) return { id: byPhone[0].id, type: 'first_name' in byPhone[0] ? 'individual' : 'company' }
   } catch (err) {
@@ -240,12 +269,15 @@ async function findExistingPennylaneCustomerForManualAppointment(
 
 export interface CreateManualAppointmentInput {
   prenom: string
+  /** Peut être vide (admin simplifié : un seul champ "Nom ou prénom"). */
   nom: string
+  /** Peut être vide (admin simplifié : téléphone facultatif). */
   telephone: string
   email?: string | null
   address?: string | null
   marque: string
   modele: string
+  /** Peut être vide (admin simplifié : année jamais demandée). */
   annee: string
   motorisation?: string | null
   licensePlate?: string | null
@@ -282,20 +314,23 @@ export async function createManualAppointment(input: CreateManualAppointmentInpu
   if (!stillFree) throw new AppointmentConflictError()
 
   const { token, hash } = generateCancellationToken()
-  const vehicle = `${input.marque} ${input.modele} (${input.annee})`
+  const annee = input.annee.trim()
+  const vehicle = `${input.marque.trim()} ${input.modele.trim()}${annee ? ` (${annee})` : ''}`
   const email = input.email?.trim() || null
+  const telephone = input.telephone.trim()
+  const customerName = `${input.prenom.trim()} ${input.nom.trim()}`.trim()
 
   let pennylane: { id: number; type: 'individual' | 'company' } | null = null
   if (isPennylaneV2Configured()) {
-    pennylane = await findExistingPennylaneCustomerForManualAppointment(email, input.telephone)
+    pennylane = await findExistingPennylaneCustomerForManualAppointment(email, telephone)
   }
 
   const created = await db.appointment.create({
     data: {
       quoteRequestId: null,
-      customerName: `${input.prenom} ${input.nom}`,
+      customerName,
       customerEmail: email,
-      customerPhone: input.telephone,
+      customerPhone: telephone,
       customerAddress: input.address?.trim() || null,
       vehicle,
       motorisation: input.motorisation?.trim() || null,

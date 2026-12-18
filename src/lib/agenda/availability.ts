@@ -155,3 +155,61 @@ export function groupSlotsByParisDate(slots: TimeSlot[]): Map<string, TimeSlot[]
   }
   return byDate
 }
+
+/** Une heure proposée dans l'interface simplifiée — `free` faux = déjà prise (affichée barrée, jamais cliquable). */
+export interface GridSlot {
+  startAt: Date
+  endAt: Date
+  free: boolean
+}
+
+/** Un jour de la grille simplifiée — `closed` = jour non ouvré ou fermeture exceptionnelle (congés). */
+export interface GridDay {
+  date: string
+  closed: boolean
+  slots: GridSlot[]
+}
+
+export interface ComputeSlotGridParams extends Omit<ComputeAvailableSlotsParams, 'from' | 'to'> {
+  /** Dates ("AAAA-MM-JJ", calendrier Paris) à afficher, dans l'ordre. */
+  dates: string[]
+  /** Pas entre deux heures proposées — volontairement large (60 min) pour rester lisible au doigt. */
+  stepMinutes: number
+}
+
+/**
+ * Grille "heures libres / heures prises" de l'admin simplifié — même règles
+ * que computeAvailableSlots (horaires, pause déjeuner, temps tampon,
+ * fermetures, passé), mais renvoie AUSSI les heures déjà prises (free:
+ * false) pour pouvoir les montrer barrées, au lieu de les faire disparaître.
+ * Une heure est "libre" seulement si le créneau complet [début, début+durée)
+ * l'est : la durée choisie compte, pas seulement l'heure de début.
+ */
+export function computeSlotGrid(params: ComputeSlotGridParams): GridDay[] {
+  const { dates, durationMinutes, weeklyHours, bufferMinutes, closures, existingAppointments, now, stepMinutes } = params
+  const durationMs = durationMinutes * 60000
+  const stepMs = Math.max(15, stepMinutes) * 60000
+
+  return dates.map((dateStr) => {
+    const weekday = parisWeekday(parisWallTimeToUtc(dateStr, '12:00'))
+    const dayHours = weeklyHours[weekday]
+    if (closures.has(dateStr) || !dayHours?.enabled || durationMinutes <= 0) return { date: dateStr, closed: true, slots: [] }
+
+    const seen = new Set<number>()
+    const slots: GridSlot[] = []
+    for (const shift of shiftsOf(dayHours, durationMinutes)) {
+      const shiftStart = parisWallTimeToUtc(dateStr, shift.start).getTime()
+      const shiftEnd = parisWallTimeToUtc(dateStr, shift.end).getTime()
+      for (let t = shiftStart; t + durationMs <= shiftEnd; t += stepMs) {
+        if (seen.has(t)) continue
+        seen.add(t)
+        const startAt = new Date(t)
+        const endAt = new Date(t + durationMs)
+        const free = t >= now.getTime() && !overlapsExisting(startAt, endAt, existingAppointments, bufferMinutes)
+        slots.push({ startAt, endAt, free })
+      }
+    }
+    slots.sort((a, b) => a.startAt.getTime() - b.startAt.getTime())
+    return { date: dateStr, closed: false, slots }
+  })
+}
