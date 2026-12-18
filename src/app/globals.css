@@ -252,3 +252,17 @@ h1, h2, h3, h4 { line-height: 1.1; }
   main { padding: 0 !important; margin: 0 !important; }
   @page { size: A4; margin: 12mm; }
 }
+
+/*
+ * iPhone : Safari zoome tout seul dès qu'on touche un champ dont le texte fait
+ * moins de 16 px, et le zoom reste après (boutons hors de l'écran). Sur les
+ * écrans tactiles, tous les champs passent donc à 16 px minimum. Règle hors
+ * @layer exprès, pour passer devant les classes Tailwind (text-sm, text-xs…).
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

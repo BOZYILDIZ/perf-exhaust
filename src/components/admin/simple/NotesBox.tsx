@@ -44,7 +44,7 @@ export default function NotesBox({ initial, saveUrl, placeholder }: { initial: s
           timer.current = window.setTimeout(() => void save(text), 800);
         }}
         onBlur={() => void save(value)}
-        className="w-full resize-none rounded-xl border border-[#2a2a2a] bg-[#141414] p-3 text-[15px] text-[#f2f2f2] placeholder:text-[#6f6f6f] focus:border-[#1266EA] focus:outline-none"
+        className="w-full resize-none rounded-xl border border-[#2a2a2a] bg-[#141414] p-3 text-base text-[#f2f2f2] placeholder:text-[#6f6f6f] focus:border-[#1266EA] focus:outline-none"
       />
     </label>
   );
