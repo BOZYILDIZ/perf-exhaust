@@ -97,7 +97,7 @@ export default function NewAppointmentForm({ durations }: { durations: DurationO
           <Field label="Modèle"><input className={`${input} h-[50px]`} value={f.modele} onChange={set("modele")} placeholder="Ex : M240i" /></Field>
         </div>
         <Field label="Travaux prévus">
-          <textarea rows={2} className={`${input} resize-none py-3 text-[15px]`} value={f.notes} onChange={set("notes")} placeholder="Facultatif — ex : valve + sorties noires" />
+          <textarea rows={2} className={`${input} resize-none py-3`} value={f.notes} onChange={set("notes")} placeholder="Facultatif — ex : valve + sorties noires" />
         </Field>
       </Block>
 

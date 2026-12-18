@@ -86,7 +86,7 @@ export default function HoursEditor({ settings, closures, today }: { settings: A
   };
 
   const upcoming = closures.filter((c) => c.endDate >= today);
-  const timeInput = `${input} h-12 text-center`;
+  const timeInput = `${input} h-12 min-w-0 px-2 text-center`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,12 +101,12 @@ export default function HoursEditor({ settings, closures, today }: { settings: A
           ))}
         </div>
         <div className="mt-1 text-[15px] font-bold">Mes horaires</div>
-        <div className="grid grid-cols-[auto_1fr_auto_1fr] items-center gap-2 text-sm text-[#b5b5b5]">
-          <span>Matin</span>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[380px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-sm text-[#b5b5b5]">
+          <span className="col-span-3 min-[380px]:col-span-1">Matin</span>
           <input type="time" aria-label="Début du matin" className={timeInput} value={hours.morningStart} onChange={(e) => setHours((h) => ({ ...h, morningStart: e.target.value }))} />
           <span>à</span>
           <input type="time" aria-label="Fin du matin" className={timeInput} value={hours.morningEnd} onChange={(e) => setHours((h) => ({ ...h, morningEnd: e.target.value }))} />
-          <span>Après-midi</span>
+          <span className="col-span-3 mt-1 min-[380px]:col-span-1 min-[380px]:mt-0">Après-midi</span>
           <input type="time" aria-label="Début de l'après-midi" className={timeInput} value={hours.afternoonStart} onChange={(e) => setHours((h) => ({ ...h, afternoonStart: e.target.value }))} />
           <span>à</span>
           <input type="time" aria-label="Fin de l'après-midi" className={timeInput} value={hours.afternoonEnd} onChange={(e) => setHours((h) => ({ ...h, afternoonEnd: e.target.value }))} />
@@ -130,9 +130,9 @@ export default function HoursEditor({ settings, closures, today }: { settings: A
         ))}
         {adding ? (
           <div className="flex flex-col gap-2 rounded-xl border border-[#2c2c2c] p-3">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1 text-[13px] text-[#b5b5b5]">Du<input type="date" className={`${input} h-12`} value={range.startDate} min={today} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value, endDate: r.endDate < e.target.value ? e.target.value : r.endDate }))} /></label>
-              <label className="flex flex-col gap-1 text-[13px] text-[#b5b5b5]">Au<input type="date" className={`${input} h-12`} value={range.endDate} min={range.startDate} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} /></label>
+            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <label className="flex min-w-0 flex-col gap-1 text-[13px] text-[#b5b5b5]">Du<input type="date" className={`${input} h-12 min-w-0 px-2.5`} value={range.startDate} min={today} onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value, endDate: r.endDate < e.target.value ? e.target.value : r.endDate }))} /></label>
+              <label className="flex min-w-0 flex-col gap-1 text-[13px] text-[#b5b5b5]">Au<input type="date" className={`${input} h-12 min-w-0 px-2.5`} value={range.endDate} min={range.startDate} onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))} /></label>
             </div>
             <label className="flex flex-col gap-1 text-[13px] text-[#b5b5b5]">Motif<input className={`${input} h-12`} placeholder="Facultatif — ex : Noël" value={range.label} onChange={(e) => setRange((r) => ({ ...r, label: e.target.value }))} /></label>
             {closureMsg ? <div className="text-sm text-[#ff9a9a]">{closureMsg}</div> : null}

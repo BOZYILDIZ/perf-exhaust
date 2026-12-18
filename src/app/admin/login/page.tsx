@@ -65,7 +65,7 @@ export default function AdminLoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-transparent border border-gray-800 text-white text-sm px-4 py-3 focus:outline-none focus:border-brand-500 transition-colors"
+              className="w-full bg-transparent border border-gray-800 text-white text-base px-4 py-3 focus:outline-none focus:border-brand-500 transition-colors"
               placeholder="admin@perfexhaust.fr"
             />
           </div>
@@ -80,7 +80,7 @@ export default function AdminLoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-transparent border border-gray-800 text-white text-sm px-4 py-3 focus:outline-none focus:border-brand-500 transition-colors"
+              className="w-full bg-transparent border border-gray-800 text-white text-base px-4 py-3 focus:outline-none focus:border-brand-500 transition-colors"
             />
           </div>
 
