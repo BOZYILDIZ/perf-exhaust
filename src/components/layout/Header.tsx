@@ -78,10 +78,10 @@ export default function Header({ settings }: { settings: SiteSettingsData }) {
         borderBottom: scrolled ? "1px solid rgba(18,102,234,0.15)" : "1px solid transparent",
       }}
     >
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-6 py-3 lg:py-4 flex items-center justify-between">
         {/* Logo + partenaire SHIFTECH (regroupés pour ne pas déséquilibrer le
             justify-between à 3 blocs : logo, nav, CTA) */}
-        <div className="flex items-center flex-shrink-0">
+        <div className="flex min-w-0 flex-col lg:flex-row lg:items-center flex-shrink-0">
           <Link href="/" className="flex items-center gap-3 group flex-shrink-0">
             <Image
               src="/brand/logo-icon.png"
@@ -104,7 +104,10 @@ export default function Header({ settings }: { settings: SiteSettingsData }) {
             </div>
           </Link>
           {settings.shiftechUrl && (
-            <ShiftechPartnerBadge url={settings.shiftechUrl} variant="navbar" />
+            <>
+              <ShiftechPartnerBadge url={settings.shiftechUrl} variant="navbar" />
+              <ShiftechPartnerBadge url={settings.shiftechUrl} variant="mobile" />
+            </>
           )}
         </div>
 
@@ -185,7 +188,7 @@ export default function Header({ settings }: { settings: SiteSettingsData }) {
           // fixed en bas de viewport) reste visible sous un menu plus court que
           // l'écran. dvh plutôt que vh : suit la barre d'adresse mobile qui
           // rétrécit/grandit au scroll (Safari iOS notamment).
-          className="lg:hidden h-[calc(100dvh-76px)] overflow-y-auto motion-safe:animate-[fadeIn_0.15s_ease-out]"
+          className="lg:hidden h-[calc(100dvh-var(--header-h,92px))] overflow-y-auto motion-safe:animate-[fadeIn_0.15s_ease-out]"
           style={{ background: "rgba(8,8,8,0.98)", borderTop: "1px solid rgba(18,102,234,0.2)" }}
         >
           <nav className="flex flex-col px-6 py-4" aria-label="Navigation mobile">

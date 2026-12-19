@@ -11,7 +11,59 @@ import {
   type VehiclePhotoSlotKey,
 } from "@/lib/vehicle-photo-slots";
 
-const ACCEPT = ALLOWED_PHOTO_MIME_TYPES.join(",");
+// HEIC/HEIF en plus : format par défaut des photos d'iPhone. Le navigateur les
+// convertit en JPEG avant l'envoi (voir prepareImage) — le serveur, lui,
+// n'accepte toujours que JPG, PNG et WebP.
+const ACCEPT = [...ALLOWED_PHOTO_MIME_TYPES, "image/heic", "image/heif"].join(",");
+
+/** Taille max d'un envoi : Vercel refuse tout corps de requête au-delà de 4,5 Mo. */
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+/** Plus grand côté après réduction — largement assez pour juger d'un échappement. */
+const MAX_DIMENSION = 2000;
+
+function isHeic(file: File): boolean {
+  return /image\/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+}
+
+function loadImage(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("decode")); };
+    img.src = url;
+  });
+}
+
+/**
+ * Réduit la photo dans le navigateur avant l'envoi : les photos de téléphone
+ * font souvent 3 à 10 Mo, au-delà de la limite de 4,5 Mo de Vercel, et les
+ * photos d'iPhone peuvent être en HEIC. Sortie : JPEG de 2000 px max. Une
+ * petite photo déjà en JPG/PNG/WebP est envoyée telle quelle.
+ */
+async function prepareImage(file: File): Promise<File> {
+  const allowed = ALLOWED_PHOTO_MIME_TYPES.includes(file.type as (typeof ALLOWED_PHOTO_MIME_TYPES)[number]);
+  if (allowed && file.size <= 1.5 * 1024 * 1024) return file;
+  if (!allowed && !isHeic(file)) return file; // refusé ensuite par validateFile
+  let img: HTMLImageElement;
+  try {
+    img = await loadImage(file);
+  } catch {
+    if (allowed) return file;
+    throw new Error("Ce navigateur ne sait pas lire les photos HEIC — envoyez la photo en JPG.");
+  }
+  const scale = Math.min(1, MAX_DIMENSION / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) return file;
+  const base = file.name.replace(/\.[^.]+$/, "") || "photo";
+  return new File([blob], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+}
 
 function formatSize(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} Ko` : `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
@@ -21,8 +73,8 @@ function validateFile(file: File): string | null {
   if (!ALLOWED_PHOTO_MIME_TYPES.includes(file.type as (typeof ALLOWED_PHOTO_MIME_TYPES)[number])) {
     return "Format non supporté — JPG, PNG ou WebP uniquement.";
   }
-  if (file.size > MAX_PHOTO_SIZE_BYTES) {
-    return "Fichier trop volumineux — 10 Mo maximum.";
+  if (file.size > Math.min(MAX_PHOTO_SIZE_BYTES, MAX_UPLOAD_BYTES)) {
+    return "Photo trop lourde — 4 Mo maximum.";
   }
   return null;
 }
@@ -237,11 +289,19 @@ export default function VehiclePhotoUpload({
     );
   }, [onChange]);
 
-  const handleFile = useCallback((slot: VehiclePhotoSlotKey, file: File) => {
+  const handleFile = useCallback(async (slot: VehiclePhotoSlotKey, original: File) => {
+    let file: File;
+    try {
+      setStates((prev) => ({ ...prev, [slot]: { ...prev[slot], error: null, progress: 0 } }));
+      file = await prepareImage(original);
+    } catch (err) {
+      setStates((prev) => ({ ...prev, [slot]: { ...prev[slot], progress: null, error: (err as Error).message } }));
+      return;
+    }
     const validationError = validateFile(file);
     if (validationError) {
       setStates((prev) => {
-        const next = { ...prev, [slot]: { ...prev[slot], error: validationError } };
+        const next = { ...prev, [slot]: { ...prev[slot], progress: null, error: validationError } };
         return next;
       });
       return;
@@ -294,7 +354,7 @@ export default function VehiclePhotoUpload({
           key={slot.key}
           slot={slot}
           state={states[slot.key]}
-          onFile={(file) => handleFile(slot.key, file)}
+          onFile={(file) => void handleFile(slot.key, file)}
           onRemove={() => handleRemove(slot.key)}
         />
       ))}

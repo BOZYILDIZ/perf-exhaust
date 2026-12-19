@@ -13,10 +13,36 @@ export default function ShiftechPartnerBadge({
   onClick,
 }: {
   url: string;
-  variant: "navbar" | "menu";
+  variant: "navbar" | "menu" | "mobile";
   onClick?: () => void;
 }) {
   const ariaLabel = "Partenaire officiel SHIFTECH Strasbourg — ouvrir le site";
+
+  if (variant === "mobile") {
+    // Sous le logo, dans le header fixe : toujours visible sur mobile, même
+    // en faisant défiler la page (le header ne disparaît jamais).
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={ariaLabel}
+        className="lg:hidden mt-1.5 inline-flex max-w-full items-center gap-1.5 self-start rounded-full border border-white/10 bg-white/[0.04] py-0.5 pl-0.5 pr-2.5"
+      >
+        <Image
+          src="/partners/shiftech/shiftech-icon.png"
+          alt="Logo SHIFTECH"
+          width={16}
+          height={16}
+          className="h-4 w-4 flex-shrink-0 rounded-full"
+        />
+        <span className="truncate text-[10px] font-bold uppercase tracking-wider text-white/60">
+          Partenaire officiel <span className="text-white">SHIFTECH</span>
+        </span>
+        <ExternalLink size={10} className="flex-shrink-0 text-white/50" aria-hidden="true" />
+      </a>
+    );
+  }
 
   if (variant === "navbar") {
     // Même point de bascule que la nav desktop / le burger (lg:) pour ne
