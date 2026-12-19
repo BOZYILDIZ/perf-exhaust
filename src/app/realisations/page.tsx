@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default async function RealisationsPage() {
   const projects = await getPublishedProjects();
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       {/* Header */}
       <div
         className="relative py-20 overflow-hidden"

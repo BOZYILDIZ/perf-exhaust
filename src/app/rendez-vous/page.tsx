@@ -23,7 +23,7 @@ const advantages = [
 
 export default function RendezVousPage() {
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       {/* Header */}
       <div className="relative py-16 overflow-hidden" style={{ background: "linear-gradient(135deg, #0a0a0a, #0f0808)" }}>
         <div

@@ -359,7 +359,7 @@ export default function AppointmentForm() {
           avec davantage de précision.
         </p>
         <p className="text-gray-600 text-xs mb-4">
-          Formats acceptés : JPG, PNG et WebP • 10 Mo maximum par photo.
+          Photos du téléphone acceptées (JPG, PNG, WebP, HEIC) — réduites automatiquement avant l’envoi.
         </p>
         <VehiclePhotoUpload
           key={draft ? "draft" : "fresh"}

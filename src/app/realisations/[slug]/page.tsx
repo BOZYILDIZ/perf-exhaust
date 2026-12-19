@@ -77,7 +77,7 @@ export default async function ProjectDetailPage({ params, searchParams }: Props)
   ]);
 
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(projectSchema(project)) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
       {/* Back */}

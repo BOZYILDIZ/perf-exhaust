@@ -31,7 +31,7 @@ const BREADCRUMB = [
 export default async function ServicesPage() {
   const services = await getPublishedServices();
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema(BREADCRUMB)) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceSchema("Fabrication d'échappements sur mesure", "Fabrication artisanale de lignes d'échappement inox 304L sur mesure en Alsace. Soudure TIG, modification sonore, ligne complète ou demi-ligne.")) }} />
 

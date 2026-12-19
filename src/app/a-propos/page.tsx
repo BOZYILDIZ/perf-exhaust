@@ -34,7 +34,7 @@ const EXPERTISE_CARDS = [
 
 export default function AProposPage() {
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema(BREADCRUMB)) }} />
 
       <header className="relative py-16" style={{ background: "linear-gradient(135deg, #0a0a0a, #0f0808)" }}>

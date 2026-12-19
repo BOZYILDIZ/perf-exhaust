@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function MentionsLegalesPage() {
   const settings = await getSiteSettings();
   return (
-    <div className="pt-20" style={{ background: "#080808" }}>
+    <div className="pt-24 lg:pt-20" style={{ background: "#080808" }}>
       <div className="max-w-4xl mx-auto px-6 py-10 sm:py-16">
         <h1 className="text-3xl md:text-4xl lg:text-5xl font-black text-white mb-8 sm:mb-12" style={{ fontFamily: "var(--font-oswald), sans-serif" }}>
           Mentions légales &amp; Confidentialité
